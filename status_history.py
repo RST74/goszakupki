@@ -2,9 +2,10 @@
 import argparse
 import sqlite3
 from pathlib import Path
+from journal import save_check
 
 
-def record(db, number, status):
+def record(db, number, status, run_id=None):
     number = number.strip()
     status = " ".join(status.split())
     if not number or not status:
@@ -24,10 +25,17 @@ def record(db, number, status):
             "SELECT status FROM status_history WHERE number=? ORDER BY id DESC LIMIT 1",
             (number,),
         ).fetchone()
+        if run_id is not None:
+            save_check(db, run_id, number)
         if previous and previous[0] == status:
             return "Без изменений"
-        db.execute("INSERT INTO status_history(number, status) VALUES (?, ?)", (number, status))
+        event = db.execute("INSERT INTO status_history(number, status) VALUES (?, ?)", (number, status))
         if previous:
+            db.execute("""CREATE TABLE IF NOT EXISTS notifications (
+                event_id INTEGER PRIMARY KEY, previous TEXT NOT NULL, delivered TEXT,
+                attempts INTEGER NOT NULL DEFAULT 0, lease_until TEXT, error TEXT)""")
+            db.execute("INSERT INTO notifications(event_id, previous) VALUES (?, ?)",
+                       (event.lastrowid, previous[0]))
             return f"{number}: {previous[0]} → {status}"
         return f"{number}: первое наблюдение — {status}"
 

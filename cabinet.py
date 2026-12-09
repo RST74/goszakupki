@@ -27,7 +27,22 @@ def observations(path, demo):
         """).fetchall()
 
 
-def render(rows, query, demo):
+def journal_rows(path):
+    if not path.exists():
+        return [], []
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='runs'").fetchone():
+            return [], []
+        runs = db.execute("""SELECT datetime(r.started,'+3 hours'),r.finished,r.total,
+            count(c.number),count(c.error) FROM runs r LEFT JOIN checks c ON c.run_id=r.id
+            GROUP BY r.id ORDER BY r.id DESC LIMIT 10""").fetchall()
+        checks = db.execute("""SELECT number,datetime(max(checked),'+3 hours'),
+            datetime(max(CASE WHEN error IS NULL THEN checked END),'+3 hours')
+            FROM checks GROUP BY number ORDER BY number""").fetchall()
+        return runs, checks
+
+
+def render(rows, query, demo, runs=(), checks=()):
     histories = {}
     for number, status, time in rows:
         if query.casefold() in number.casefold():
@@ -43,6 +58,18 @@ def render(rows, query, demo):
             <h2>История статусов</h2><ol>{entries}</ol></details>""")
     empty = "Совпадений нет." if query else "История появится после первой успешной проверки закупки."
     listing = "".join(sections) or f"<p>{empty}</p>"
+    audit = []
+    for number, attempt, success in checks:
+        if query.casefold() in number.casefold():
+            audit.append(f"<li>{escape(number)} · попытка {escape(attempt)} · "
+                         f"успешная проверка: {escape(success or 'пока нет')}</li>")
+    monitoring = "<h2>Проверки по номерам</h2><ul>" + "".join(audit) + "</ul>" if audit else ""
+    if runs:
+        items = []
+        for start, finish, total, checked, errors in runs:
+            state = "завершён" if finish else "без отметки завершения"
+            items.append(f"<li>{escape(start)} · {state} · проверено {checked}/{total} · ошибок {errors}</li>")
+        monitoring += "<h2>Последние обходы</h2><ul>" + "".join(items) + "</ul>"
     mode = "Демонстрационные данные" if demo else "Локальная история"
     return f"""<!doctype html><html lang="ru"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>Мои закупки</title>
@@ -57,7 +84,7 @@ def render(rows, query, demo):
     </style><header>Кабинет закупок · {mode}</header><main><h1>Мои закупки</h1>
     <p>Время записей по Минску. Обновите страницу, чтобы увидеть новые статусы.</p>
     <form action="/"><input type="search" aria-label="Номер закупки" placeholder="Номер закупки"
-    name="q" value="{escape(query, quote=True)}"><button>Найти</button></form>{listing}</main></html>"""
+    name="q" value="{escape(query, quote=True)}"><button>Найти</button></form>{listing}{monitoring}</main></html>"""
 
 
 class CabinetHandler(BaseHTTPRequestHandler):
@@ -74,10 +101,11 @@ class CabinetHandler(BaseHTTPRequestHandler):
         query = parse_qs(url.query).get("q", [""])[0].strip()
         try:
             rows = observations(self.db_path, self.demo)
+            runs, checks = ([], []) if self.demo else journal_rows(self.db_path)
         except sqlite3.Error:
             self.send_error(503, "History database unavailable")
             return
-        body = render(rows, query, self.demo).encode("utf-8")
+        body = render(rows, query, self.demo, runs, checks).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
