@@ -11,6 +11,7 @@ __pycache__/
 # Рабочие файлы
 logs/
 history.sqlite3*
+watchlist.txt
 reports/
 *.xlsx
 ~$*.xlsx
