@@ -27,7 +27,7 @@ def wait_for(label, *, description=None):
         for node in nodes:
             if description and node.get("content-desc", "").lower() != description.lower():
                 continue
-            if label in node.get("text", "") and node.get("enabled") == "true":
+            if label.casefold() in node.get("text", "").casefold() and node.get("enabled") == "true":
                 return node
         time.sleep(0.5)
     raise AssertionError(f"Элемент {label!r} не найден: {labels}")
