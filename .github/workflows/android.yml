@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'android/**'
+      - 'mobile_export.py'
+      - 'cabinet.py'
       - '.github/workflows/android.yml'
 permissions:
   contents: read
@@ -20,8 +22,21 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle -p android assembleDebug
+      - name: Prepare offline pilot kit
+        run: |
+          mkdir kit
+          cp android/build/outputs/apk/debug/*.apk kit/goszakupki-debug.apk
+          python3 mobile_export.py --demo --output kit/mobile.json
       - uses: actions/upload-artifact@v4
         with:
           name: goszakupki-android-debug
-          path: android/build/outputs/apk/debug/*.apk
+          path: kit/
           if-no-files-found: error
+      - name: Allow emulator acceleration
+        run: sudo chmod a+rw /dev/kvm
+      - name: Verify the Android pilot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          script: python3 android/verify_pilot.py kit/goszakupki-debug.apk kit/mobile.json
