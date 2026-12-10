@@ -8,7 +8,8 @@ from http.client import HTTPException
 from pathlib import Path
 
 from config import REQUEST_DELAY_MAX, REQUEST_DELAY_MIN
-from fetcher import fetch_results
+from requests import Session
+from fetcher import fetch_results, SiteRestriction
 from status_history import record
 from tender_parser import extract_status
 from journal import begin_run, finish_run, save_check
@@ -28,20 +29,34 @@ def load_numbers(path):
 def check_numbers(numbers, db_path):
     with closing(sqlite3.connect(db_path)) as db:
         run_id = begin_run(db, len(numbers))
-        result = check_run(numbers, db, run_id)
+        with Session() as session:
+            result = check_run(numbers, db, run_id, session)
         finish_run(db, run_id)
         return result
 
 
-def check_run(numbers, db, run_id):
+def check_run(numbers, db, run_id, session):
     failed = False
     for index, number in enumerate(numbers):
         if index:
             time.sleep(random.uniform(REQUEST_DELAY_MIN, REQUEST_DELAY_MAX))
         try:
-            status = extract_status(fetch_results(number), number)
+            active = db.execute("""SELECT reason,retry_at FROM run_stops WHERE retry_at>?
+                ORDER BY retry_at DESC LIMIT 1""", (time.time(),)).fetchone()
+            if active:
+                with db:
+                    db.execute("INSERT INTO run_stops VALUES (?, ?, NULL)", (run_id, active[0]))
+                print(active[0], file=sys.stderr)
+                return 1
+            status = extract_status(fetch_results(number, session), number)
             message = record(db, number, status, run_id)
             print(f"{number}: {message}" if message == "Без изменений" else message)
+        except SiteRestriction as exc:
+            with db:
+                save_check(db, run_id, number, str(exc))
+                db.execute("INSERT INTO run_stops VALUES (?, ?, ?)", (run_id, str(exc), exc.retry_at))
+            print(f"Обход остановлен: {exc}", file=sys.stderr)
+            return 1
         except (OSError, HTTPException, ValueError, sqlite3.Error) as exc:
             with db:
                 save_check(db, run_id, number, str(exc) or type(exc).__name__)

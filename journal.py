@@ -11,6 +11,8 @@ def begin_run(db, total):
             checked TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, error TEXT,
             PRIMARY KEY(run_id, number))""")
         db.execute("CREATE INDEX IF NOT EXISTS checks_number ON checks(number, run_id)")
+        db.execute("""CREATE TABLE IF NOT EXISTS run_stops (
+            run_id INTEGER PRIMARY KEY, reason TEXT NOT NULL, retry_at INTEGER)""")
         return db.execute("INSERT INTO runs(total) VALUES (?)", (total,)).lastrowid
 
 

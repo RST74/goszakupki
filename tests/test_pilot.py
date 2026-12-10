@@ -22,7 +22,7 @@ def test_offline_pilot(tmp_path, monkeypatch):
                    status TEXT, observed_utc TEXT DEFAULT CURRENT_TIMESTAMP)""")
         db.execute("INSERT INTO status_history(number,status) VALUES ('001','Первый')")
         db.commit()
-    def page(number):
+    def page(number, session):
         if number == "002":
             raise TimeoutError("timeout")
         return """<table><tr><th>Номер закупки</th><th>Статус</th></tr>
@@ -32,7 +32,7 @@ def test_offline_pilot(tmp_path, monkeypatch):
     assert check_numbers(["001", "002"], path) == 1
     assert check_numbers(["001"], path) == 0
     runs, checks = journal_rows(path)
-    assert [r[2:] for r in runs] == [(1, 1, 0), (2, 2, 1)]
+    assert [r[2:] for r in runs] == [(1, 1, 0, None), (2, 2, 1, None)]
     assert checks[0][2] and checks[1][2] is None
     with closing(sqlite3.connect(path)) as db:
         assert deliver(db, Mock(side_effect=TimeoutError())) == 1

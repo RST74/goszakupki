@@ -33,9 +33,14 @@ def journal_rows(path):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='runs'").fetchone():
             return [], []
-        runs = db.execute("""SELECT datetime(r.started,'+3 hours'),r.finished,r.total,
+        stops = {}
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='run_stops'").fetchone():
+            stops = dict(db.execute("""SELECT run_id,reason FROM run_stops WHERE run_id IN
+                (SELECT id FROM runs ORDER BY id DESC LIMIT 10)"""))
+        raw_runs = db.execute("""SELECT r.id,datetime(r.started,'+3 hours'),r.finished,r.total,
             count(c.number),count(c.error) FROM runs r LEFT JOIN checks c ON c.run_id=r.id
             GROUP BY r.id ORDER BY r.id DESC LIMIT 10""").fetchall()
+        runs = [(*row[1:], stops.get(row[0])) for row in raw_runs]
         checks = db.execute("""SELECT number,datetime(max(checked),'+3 hours'),
             datetime(max(CASE WHEN error IS NULL THEN checked END),'+3 hours')
             FROM checks GROUP BY number ORDER BY number""").fetchall()
@@ -66,8 +71,10 @@ def render(rows, query, demo, runs=(), checks=()):
     monitoring = "<h2>Проверки по номерам</h2><ul>" + "".join(audit) + "</ul>" if audit else ""
     if runs:
         items = []
-        for start, finish, total, checked, errors in runs:
+        for start, finish, total, checked, errors, reason in runs:
             state = "завершён" if finish else "без отметки завершения"
+            if reason:
+                state = "остановлен · " + escape(reason)
             items.append(f"<li>{escape(start)} · {state} · проверено {checked}/{total} · ошибок {errors}</li>")
         monitoring += "<h2>Последние обходы</h2><ul>" + "".join(items) + "</ul>"
     mode = "Демонстрационные данные" if demo else "Локальная история"
