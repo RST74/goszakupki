@@ -12,7 +12,7 @@ def adb(*args, check=True):
                           text=True, encoding="utf-8", errors="replace", timeout=40)
 
 
-def wait_for(label, *, description=None):
+def wait_for(label):
     until = time.monotonic() + 40
     labels = []
     while time.monotonic() < until:
@@ -25,8 +25,6 @@ def wait_for(label, *, description=None):
             continue
         labels = [node.get("text", "") for node in nodes]
         for node in nodes:
-            if description and node.get("content-desc", "").lower() != description.lower():
-                continue
             if label.casefold() in node.get("text", "").casefold() and node.get("enabled") == "true":
                 return node
         time.sleep(0.5)
@@ -41,15 +39,17 @@ def tap(node):
 def main(apk, snapshot):
     package = "by.monitor.cabinet"
     adb("install", "-r", str(apk))
-    adb("push", str(snapshot), "/sdcard/Download/mobile.json")
-    adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-        "-d", "file:///sdcard/Download/mobile.json")
+    probe, = Path("android/build/outputs/apk/androidTest/debug").glob("*.apk")
+    adb("install", "-r", str(probe))
+    adb("shell", "pm", "clear", package)
+    adb("shell", "run-as", package, "mkdir", "-p", "cache")
+    with snapshot.open("rb") as stream:
+        subprocess.run(["adb", "exec-in", "run-as", package, "sh", "-c",
+                        "'cat > cache/mobile.json'"], stdin=stream, check=True, timeout=20)
+    result = adb("shell", "am", "instrument", "-w",
+                 package + ".test/by.monitor.cabinet.ImportProbe").stdout
+    assert "IMPORT_OK" in result, result
     adb("shell", "am", "start", "-n", package + "/.CabinetActivity")
-    tap(wait_for("Открыть файл снимка"))
-    # DocumentsUI initially opens Recent. Navigate to Downloads from its drawer.
-    tap(wait_for("", description="Show roots"))
-    tap(wait_for("Downloads"))
-    tap(wait_for("mobile.json"))
     wait_for("Демонстрационный снимок")
     tap(wait_for("Поиск по номеру"))
     adb("shell", "input", "text", "017")
@@ -58,7 +58,7 @@ def main(apk, snapshot):
     history = wait_for("Подача документов/сведений")
     assert "Подача предложений" in history.get("text", "")
     adb("shell", "am", "force-stop", package)
-    adb("shell", "rm", "/sdcard/Download/mobile.json")
+    adb("shell", "run-as", package, "rm", "cache/mobile.json")
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
     adb("shell", "am", "start", "-n", package + "/.CabinetActivity")
