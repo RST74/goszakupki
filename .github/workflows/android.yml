@@ -21,12 +21,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - run: python3 mobile_export.py --demo --output android/src/androidTest/assets/mobile.json
       - run: gradle -p android assembleDebug assembleDebugAndroidTest
       - name: Prepare offline pilot kit
         run: |
           mkdir kit
           cp android/build/outputs/apk/debug/*.apk kit/goszakupki-debug.apk
-          python3 mobile_export.py --demo --output kit/mobile.json
+          cp android/src/androidTest/assets/mobile.json kit/mobile.json
       - uses: actions/upload-artifact@v4
         with:
           name: goszakupki-android-debug
@@ -39,4 +40,4 @@ jobs:
         with:
           api-level: 30
           arch: x86_64
-          script: python3 android/verify_pilot.py kit/goszakupki-debug.apk kit/mobile.json
+          script: python3 android/verify_pilot.py kit/goszakupki-debug.apk

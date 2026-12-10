@@ -36,16 +36,12 @@ def tap(node):
     adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
 
-def main(apk, snapshot):
+def main(apk):
     package = "by.monitor.cabinet"
     adb("install", "-r", str(apk))
     probe, = Path("android/build/outputs/apk/androidTest/debug").glob("*.apk")
     adb("install", "-r", str(probe))
     adb("shell", "pm", "clear", package)
-    adb("shell", "run-as", package, "mkdir", "-p", "cache")
-    with snapshot.open("rb") as stream:
-        subprocess.run(["adb", "exec-in", "run-as", package, "sh", "-c",
-                        "'cat > cache/mobile.json'"], stdin=stream, check=True, timeout=20)
     result = adb("shell", "am", "instrument", "-w",
                  package + ".test/by.monitor.cabinet.ImportProbe").stdout
     assert "IMPORT_OK" in result, result
@@ -68,4 +64,4 @@ def main(apk, snapshot):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(Path(sys.argv[1]))

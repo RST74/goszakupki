@@ -21,7 +21,12 @@ public class ImportProbe extends Instrumentation {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             CabinetActivity activity = (CabinetActivity) startActivitySync(open);
             File source = new File(getTargetContext().getCacheDir(), "mobile.json");
-            if (!source.isFile()) throw new IllegalStateException("Missing demo snapshot");
+            try (java.io.InputStream in = getContext().getAssets().open("mobile.json");
+                 java.io.OutputStream out = new java.io.FileOutputStream(source)) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            }
             runOnMainSync(() -> activity.onActivityResult(1, Activity.RESULT_OK,
                     new Intent().setData(Uri.fromFile(source))));
             // The import reads asynchronously. Only finish after the atomic cache is readable.
