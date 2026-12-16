@@ -10,7 +10,7 @@ from tempfile import NamedTemporaryFile
 from cabinet import observations
 
 
-def export_snapshot(db_path, target, demo=False):
+def snapshot_bytes(db_path, demo=False):
     rows = observations(db_path, demo)
     if not rows:
         raise ValueError("Сначала выполните успешную проверку или выберите --demo")
@@ -23,6 +23,11 @@ def export_snapshot(db_path, target, demo=False):
     data = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")
     if len(data) > 4 * 1024 * 1024:
         raise ValueError("История превышает предел мобильного импорта (4 МиБ)")
+    return data
+
+
+def export_snapshot(db_path, target, demo=False):
+    data = snapshot_bytes(db_path, demo)
     target.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
         name = Path(tmp.name)

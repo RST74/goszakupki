@@ -5,6 +5,7 @@ on:
     paths:
       - 'android/**'
       - 'mobile_export.py'
+      - 'mobile_api.py'
       - 'cabinet.py'
       - '.github/workflows/android.yml'
 permissions:
@@ -22,6 +23,9 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: python3 mobile_export.py --demo --output android/src/androidTest/assets/mobile.json
+      - name: Create temporary TLS identity for the emulator test
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' -keyout "$RUNNER_TEMP/pilot.key" -out android/src/androidTest/assets/pilot.crt
       - run: gradle -p android assembleDebug assembleDebugAndroidTest
       - name: Prepare offline pilot kit
         run: |

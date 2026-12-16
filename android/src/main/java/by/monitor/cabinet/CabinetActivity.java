@@ -9,17 +9,17 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.AtomicFile;
 import android.widget.*;
-import org.json.*;
+
 import java.io.*;
-import java.nio.charset.StandardCharsets;
+
 import java.util.*;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+
+
 
 public class CabinetActivity extends Activity {
     private static final int PICK = 1;
-    private static final int LIMIT = 4 * 1024 * 1024;
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private boolean syncing;
+    private final android.os.Handler timer = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Map<String, List<String[]>> history = new LinkedHashMap<>();
     private final List<String> visible = new ArrayList<>();
     private AtomicFile saved;
@@ -51,6 +51,10 @@ public class CabinetActivity extends Activity {
             startActivityForResult(intent, PICK);
         });
         layout.addView(pick);
+        Button settings = new Button(this);
+        settings.setText("Сервер обновлений");
+        settings.setOnClickListener(v -> configure());
+        layout.addView(settings);
         search = new EditText(this);
         search.setSingleLine();
         search.setHint("Поиск по номеру");
@@ -66,7 +70,6 @@ public class CabinetActivity extends Activity {
             public void onTextChanged(CharSequence s, int start, int before, int count) { refresh(); }
             public void afterTextChanged(Editable s) {}
         });
-        load(null);
     }
 
     private void refresh() {
@@ -108,53 +111,92 @@ public class CabinetActivity extends Activity {
 
     private void load(Uri uri) {
         pick.setEnabled(false);
-        IO.execute(() -> {
+        MobileSync.IO.execute(() -> {
             try (InputStream input = uri == null ? saved.openRead() : getContentResolver().openInputStream(uri)) {
-                if (input == null) throw new IOException();
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                byte[] buffer = new byte[8192];
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    if (bytes.size() + count > LIMIT) throw new IOException();
-                    bytes.write(buffer, 0, count);
-                }
-                byte[] raw = bytes.toByteArray();
-                JSONObject snapshot = new JSONObject(new String(raw, StandardCharsets.UTF_8));
-                if (!"goszakupki-history-v1".equals(snapshot.getString("format"))) throw new IOException();
-                String caption = (snapshot.getBoolean("demo") ? "Демонстрационный снимок" : "Снимок")
-                    + " от " + java.time.OffsetDateTime.parse(snapshot.getString("exported"))
-                    .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm XXX"));
-                JSONArray rows = snapshot.getJSONArray("history");
-                Map<String, List<String[]>> next = new LinkedHashMap<>();
-                for (int i = 0; i < rows.length(); i++) {
-                    JSONArray row = rows.getJSONArray(i);
-                    if (row.length() != 3) throw new IOException();
-                    for (int j = 0; j < 3; j++) {
-                        if (!(row.get(j) instanceof String) || row.getString(j).trim().isEmpty())
-                            throw new IOException();
-                    }
-                    next.computeIfAbsent(row.getString(0), k -> new ArrayList<>())
-                        .add(new String[]{row.getString(1), row.getString(2)});
-                }
-                if (next.isEmpty()) throw new IOException();
-                if (uri != null) {
-                    FileOutputStream out = saved.startWrite();
-                    try { out.write(raw); saved.finishWrite(out); }
-                    catch (IOException e) { saved.failWrite(out); throw e; }
-                }
-                runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    history.clear();
-                    history.putAll(next);
-                    summary.setText(caption);
-                    refresh();
-                });
+                Snapshot data = new Snapshot(input);
+                if (uri != null) data.save(saved);
+                display(data);
             } catch (Exception e) {
                 if (!(uri == null && e instanceof FileNotFoundException))
-                    runOnUiThread(() -> Toast.makeText(this, "Не удалось открыть снимок. Проверьте формат и размер файла (до 4 МиБ).", Toast.LENGTH_LONG).show());
-            } finally {
-                runOnUiThread(() -> pick.setEnabled(true));
-            }
+                    runOnUiThread(() -> Toast.makeText(this, "Не удалось открыть снимок", Toast.LENGTH_LONG).show());
+            } finally { runOnUiThread(() -> pick.setEnabled(true)); }
         });
+    }
+
+    private void display(Snapshot data) {
+        runOnUiThread(() -> {
+            if (isDestroyed()) return;
+            history.clear();
+            history.putAll(data.history);
+            summary.setText(data.caption);
+            refresh();
+        });
+    }
+
+    private void configure() {
+        android.content.SharedPreferences prefs = MobileSync.settings(this);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        EditText url = new EditText(this);
+        url.setSingleLine();
+        url.setHint("https://server.example:8766");
+        url.setText(prefs.getString("base", ""));
+        EditText token = new EditText(this);
+        token.setSingleLine();
+        token.setInputType(129);
+        token.setHint("Ключ доступа");
+        token.setText(prefs.getString("token", ""));
+        form.addView(url);
+        form.addView(token);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Сервер обновлений")
+            .setView(form).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null)
+            .setNeutralButton("Отключить", (d,w) -> {
+                prefs.edit().clear().apply();
+                getSystemService(android.app.job.JobScheduler.class).cancel(MobileSync.JOB);
+            }).create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String address = url.getText().toString().trim();
+            String key = token.getText().toString().trim();
+            try { MobileSync.endpoint(address); }
+            catch (Exception e) { url.setError("Введите HTTPS-адрес без пути"); return; }
+            if (!key.matches("[A-Za-z0-9_-]{32,}")) { token.setError("Проверьте ключ сервера"); return; }
+            prefs.edit().putString("base", address).putString("token", key).apply();
+            MobileSync.schedule(this);
+            dialog.dismiss();
+            sync();
+        });
+    }
+
+    private void sync() {
+        if (syncing || MobileSync.settings(this).getString("base", "").isEmpty()) return;
+        syncing = true;
+        MobileSync.IO.execute(() -> {
+            try { display(MobileSync.download(this)); }
+            catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (!isDestroyed()) {
+                        String msg = e.getMessage();
+                        Toast.makeText(this, msg != null && msg.matches("HTTP [0-9]{3}") ?
+                            "Сервер: " + msg : "Обновление недоступно. Проверьте сеть и сервер.", Toast.LENGTH_LONG).show();
+                    }
+                });
+            } finally { runOnUiThread(() -> syncing = false); }
+        });
+    }
+
+    private final Runnable tick = new Runnable() {
+        public void run() { sync(); timer.postDelayed(this, 5 * 60 * 1000L); }
+    };
+
+    @Override protected void onResume() {
+        super.onResume();
+        load(null);
+        tick.run();
+    }
+
+    @Override protected void onPause() {
+        timer.removeCallbacks(tick);
+        super.onPause();
     }
 }
