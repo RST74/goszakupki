@@ -77,9 +77,39 @@ public class ImportProbe extends Instrumentation {
         } catch (javax.net.ssl.SSLException expectedFailure) {
             // The test certificate is valid only for localhost.
         }
-        prefs.edit().putString("base", "https://localhost:18766").commit();
-        startActivitySync(new Intent(getTargetContext(), CabinetActivity.class)
+        android.graphics.Bitmap image;
+        try (java.io.InputStream in = getContext().getAssets().open("pair.png")) {
+            image = android.graphics.BitmapFactory.decodeStream(in);
+        }
+        int width = image.getWidth(), height = image.getHeight();
+        int[] pixels = new int[width * height];
+        image.getPixels(pixels, 0, width, 0, 0, width, height);
+        com.google.zxing.BinaryBitmap qr = new com.google.zxing.BinaryBitmap(
+                new com.google.zxing.common.HybridBinarizer(new com.google.zxing.RGBLuminanceSource(width, height, pixels)));
+        String contents = new com.google.zxing.qrcode.QRCodeReader().decode(qr).getText();
+        Pairing pairing = new Pairing(contents);
+        if (!pin.toString().equalsIgnoreCase(pairing.pin)) throw new IllegalStateException("Incorrect QR pin");
+        prefs.edit().clear().commit();
+        CabinetActivity activity = (CabinetActivity) startActivitySync(new Intent(getTargetContext(), CabinetActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        runOnMainSync(() -> activity.onActivityResult(2, Activity.RESULT_OK,
+                new Intent().putExtra("SCAN_RESULT", contents).putExtra("SCAN_RESULT_FORMAT", "QR_CODE")));
+        android.app.UiAutomation ui = getUiAutomation();
+        android.accessibilityservice.AccessibilityServiceInfo info = ui.getServiceInfo();
+        info.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+        ui.setServiceInfo(info);
+        long dialogDeadline = android.os.SystemClock.elapsedRealtime() + 5000;
+        boolean clicked = false;
+        while (!clicked && android.os.SystemClock.elapsedRealtime() < dialogDeadline) {
+            android.view.accessibility.AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+            if (root != null) {
+                for (android.view.accessibility.AccessibilityNodeInfo button :
+                        root.findAccessibilityNodeInfosByViewId("android:id/button1"))
+                    clicked = button.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+            }
+            android.os.SystemClock.sleep(100);
+        }
+        if (!clicked) throw new IllegalStateException("Pairing confirmation not available");
         File cached = new File(getTargetContext().getFilesDir(), "history.json");
         long end = android.os.SystemClock.elapsedRealtime() + 25000;
         while (android.os.SystemClock.elapsedRealtime() < end) {

@@ -6,6 +6,7 @@ on:
       - 'android/**'
       - 'mobile_export.py'
       - 'mobile_api.py'
+      - 'pairing_qr.py'
       - 'cabinet.py'
       - '.github/workflows/android.yml'
 permissions:
@@ -26,6 +27,18 @@ jobs:
       - name: Create temporary TLS identity for the emulator test
         run: |
           openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -sha256 -nodes -days 1 -subj '/CN=Goszakupki' -addext 'subjectAltName=DNS:localhost' -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' -keyout "$RUNNER_TEMP/pilot.key" -out android/src/androidTest/assets/pilot.crt
+      - name: Generate the PC pairing image for the emulator
+        run: |
+          python3 -m pip install segno==1.6.6
+          python3 - <<'PY'
+          import hashlib, ssl
+          from pathlib import Path
+          from pairing_qr import pairing_png
+          assets = Path('android/src/androidTest/assets')
+          cert = ssl.PEM_cert_to_DER_cert((assets / 'pilot.crt').read_text())
+          (assets / 'pair.png').write_bytes(pairing_png('https://localhost:18766',
+              'offline-pilot-test-key-only-for-emulator', hashlib.sha256(cert).hexdigest()))
+          PY
       - run: gradle -p android assembleDebug assembleDebugAndroidTest
       - name: Prepare offline pilot kit
         run: |

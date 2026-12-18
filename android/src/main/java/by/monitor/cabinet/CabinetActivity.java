@@ -9,6 +9,8 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.AtomicFile;
 import android.widget.*;
+import com.journeyapps.barcodescanner.ScanOptions;
+import com.journeyapps.barcodescanner.ScanContract;
 
 import java.io.*;
 
@@ -18,6 +20,7 @@ import java.util.*;
 
 public class CabinetActivity extends Activity {
     private static final int PICK = 1;
+    private static final int SCAN = 2;
     private boolean syncing;
     private final android.os.Handler timer = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Map<String, List<String[]>> history = new LinkedHashMap<>();
@@ -104,6 +107,14 @@ public class CabinetActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SCAN && result == RESULT_OK) {
+            try {
+                Pairing pairing = new Pairing(new ScanContract().parseResult(result, data).getContents());
+                configure(pairing);
+            } catch (Exception e) {
+                Toast.makeText(this, "Нужен QR-код подключения с рабочего ПК", Toast.LENGTH_LONG).show();
+            }
+        }
         if (request == PICK && result == RESULT_OK && data != null && data.getData() != null) {
             load(data.getData());
         }
@@ -134,24 +145,31 @@ public class CabinetActivity extends Activity {
     }
 
     private void configure() {
+        configure(null);
+    }
+
+    private void configure(Pairing pairing) {
         android.content.SharedPreferences prefs = MobileSync.settings(this);
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
+        Button scan = new Button(this);
+        scan.setText("Сканировать QR-код");
+        form.addView(scan);
         EditText url = new EditText(this);
         url.setSingleLine();
         url.setHint("https://server.example:8766");
-        url.setText(prefs.getString("base", ""));
+        url.setText(pairing == null ? prefs.getString("base", "") : pairing.base);
         EditText token = new EditText(this);
         token.setSingleLine();
         token.setInputType(129);
         token.setHint("Ключ доступа");
-        token.setText(prefs.getString("token", ""));
+        token.setText(pairing == null ? prefs.getString("token", "") : pairing.token);
         form.addView(url);
         form.addView(token);
         EditText fingerprint = new EditText(this);
         fingerprint.setSingleLine();
         fingerprint.setHint("SHA-256 с рабочего ПК (если указан)");
-        fingerprint.setText(prefs.getString("pin", ""));
+        fingerprint.setText(pairing == null ? prefs.getString("pin", "") : pairing.pin);
         form.addView(fingerprint);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Сервер обновлений")
             .setView(form).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null)
@@ -160,6 +178,14 @@ public class CabinetActivity extends Activity {
                 getSystemService(android.app.job.JobScheduler.class).cancel(MobileSync.JOB);
             }).create();
         dialog.show();
+        scan.setOnClickListener(v -> {
+            dialog.dismiss();
+            ScanOptions options = new ScanOptions();
+            options.setDesiredBarcodeFormats(ScanOptions.QR_CODE);
+            options.setPrompt("Наведите камеру на QR-код рабочего ПК");
+            options.setBeepEnabled(false);
+            startActivityForResult(options.createScanIntent(this), SCAN);
+        });
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String address = url.getText().toString().trim();
             String key = token.getText().toString().trim();

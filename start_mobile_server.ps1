@@ -6,7 +6,8 @@ param(
     [Parameter(ParameterSetName='Setup')][string]$Certificate,
     [Parameter(ParameterSetName='Setup')][string]$PrivateKey,
     [Parameter(ParameterSetName='Setup')][ValidateRange(1,65535)][int]$Port = 8766,
-    [Parameter(Mandatory, ParameterSetName='Show')][switch]$ShowConnection
+    [Parameter(Mandatory, ParameterSetName='Show')][switch]$ShowConnection,
+    [Parameter(Mandatory, ParameterSetName='Qr')][switch]$ShowQr
 )
 
 $ErrorActionPreference = 'Stop'
@@ -94,13 +95,32 @@ if (!(Test-Path -LiteralPath $file)) { throw 'Run start_mobile_server.ps1 -Setup
 $config = Get-Content -Raw -Encoding UTF8 -LiteralPath $file | ConvertFrom-Json
 $secret = ConvertTo-SecureString $config.token
 $value = [Net.NetworkCredential]::new('', $secret).Password
-if ($ShowConnection) {
-    if ($config.autoCertificate) {
+if ($ShowConnection -or $ShowQr) {
+    if ($config.autoCertificate -or $ShowQr) {
         $leaf = [Security.Cryptography.X509Certificates.X509Certificate2]::new([string]$config.cert)
         $hash = [Security.Cryptography.SHA256]::Create()
         try { $fingerprint = [BitConverter]::ToString($hash.ComputeHash($leaf.RawData)).Replace('-','') }
         finally { $hash.Dispose(); $leaf.Dispose() }
-        Write-Output "SHA256: $fingerprint"
+        if ($ShowConnection) { Write-Output "SHA256: $fingerprint" }
+    }
+    if ($ShowQr) {
+        $fields = @{url=$config.url; token=$value; fingerprint=$fingerprint} | ConvertTo-Json -Compress
+        $png = $fields | & $python -X utf8 (Join-Path $PSScriptRoot 'pairing_qr.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot generate QR. Install requirements.txt in the project venv.' }
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -AssemblyName System.Drawing
+        $stream = [IO.MemoryStream]::new([Convert]::FromBase64String($png))
+        $image = [Drawing.Image]::FromStream($stream)
+        $window = [Windows.Forms.Form]::new()
+        try {
+            $window.Text = "Goszakupki - $($config.url)"
+            $window.StartPosition = 'CenterScreen'
+            $window.ClientSize = $image.Size
+            $window.BackgroundImage = $image
+            $window.BackgroundImageLayout = 'Zoom'
+            [void]$window.ShowDialog()
+        } finally { $window.Dispose(); $image.Dispose(); $stream.Dispose() }
+        return
     }
     Write-Output "URL: $($config.url)"
     Write-Output "Token: $value"
