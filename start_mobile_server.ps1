@@ -3,8 +3,8 @@ param(
     [Parameter(Mandatory, ParameterSetName='Setup')][switch]$Setup,
     [Parameter(Mandatory, ParameterSetName='Setup')][string]$ServerName,
     [Parameter(Mandatory, ParameterSetName='Setup')][ipaddress]$BindAddress,
-    [Parameter(Mandatory, ParameterSetName='Setup')][string]$Certificate,
-    [Parameter(Mandatory, ParameterSetName='Setup')][string]$PrivateKey,
+    [Parameter(ParameterSetName='Setup')][string]$Certificate,
+    [Parameter(ParameterSetName='Setup')][string]$PrivateKey,
     [Parameter(ParameterSetName='Setup')][ValidateRange(1,65535)][int]$Port = 8766,
     [Parameter(Mandatory, ParameterSetName='Show')][switch]$ShowConnection
 )
@@ -21,8 +21,38 @@ if ($Setup) {
     if ($BindAddress.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) {
         throw 'BindAddress must be an IPv4 address on this PC.'
     }
-    $certPath = (Resolve-Path -LiteralPath $Certificate).ProviderPath
-    $keyPath = (Resolve-Path -LiteralPath $PrivateKey).ProviderPath
+    if ([bool]$Certificate -ne [bool]$PrivateKey) { throw 'Supply both Certificate and PrivateKey, or omit both.' }
+    $old = if (Test-Path -LiteralPath $file) { Get-Content -Raw -Encoding UTF8 -LiteralPath $file | ConvertFrom-Json }
+    $auto = !$Certificate -and (!$old -or $old.autoCertificate)
+    if ($auto) {
+        $openssl = (Get-Command openssl.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        if (!$openssl) { $openssl = Join-Path $env:ProgramFiles 'Git\usr\bin\openssl.exe' }
+        if (!(Test-Path -LiteralPath $openssl)) { throw 'Install Git for Windows with OpenSSL, or supply Certificate and PrivateKey.' }
+        $reuse = $old -and $old.autoCertificate -and ([uri]$old.url).Host -eq $ServerName -and
+            (Test-Path -LiteralPath $old.cert) -and (Test-Path -LiteralPath $old.key)
+        if ($reuse) {
+            & $openssl x509 -in $old.cert -noout -checkend 0 | Out-Null
+            $reuse = $LASTEXITCODE -eq 0
+        }
+        if ($reuse) {
+            $certPath = $old.cert
+            $keyPath = $old.key
+        } else {
+            $identity = Join-Path $directory ([guid]::NewGuid().ToString())
+            [IO.Directory]::CreateDirectory($identity) | Out-Null
+            $certPath = Join-Path $identity 'server.pem'
+            $keyPath = Join-Path $identity 'server-key.pem'
+            $san = if ([Uri]::CheckHostName($ServerName) -eq 'Dns') { "DNS:$ServerName" } else { "IP:$ServerName" }
+            & $openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -sha256 -nodes -days 365 -subj '/CN=Goszakupki' -addext "subjectAltName=$san" -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' -keyout $keyPath -out $certPath
+            if ($LASTEXITCODE -ne 0) { throw 'Certificate generation failed.' }
+        }
+    } elseif ($Certificate) {
+        $certPath = (Resolve-Path -LiteralPath $Certificate).ProviderPath
+        $keyPath = (Resolve-Path -LiteralPath $PrivateKey).ProviderPath
+    } else {
+        $certPath = $old.cert
+        $keyPath = $old.key
+    }
     # Validate that the PEM files match before replacing an existing configuration.
     & $python -c 'import ssl,sys; ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(*sys.argv[1:])' $certPath $keyPath
     if ($LASTEXITCODE -ne 0) { throw 'Cannot load the certificate and key.' }
@@ -43,6 +73,7 @@ if ($Setup) {
         cert = $certPath
         key = $keyPath
         token = $sealed
+        autoCertificate = [bool]$auto
     }
     [IO.Directory]::CreateDirectory($directory) | Out-Null
     $temp = Join-Path $directory ([guid]::NewGuid().ToString())
@@ -64,6 +95,13 @@ $config = Get-Content -Raw -Encoding UTF8 -LiteralPath $file | ConvertFrom-Json
 $secret = ConvertTo-SecureString $config.token
 $value = [Net.NetworkCredential]::new('', $secret).Password
 if ($ShowConnection) {
+    if ($config.autoCertificate) {
+        $leaf = [Security.Cryptography.X509Certificates.X509Certificate2]::new([string]$config.cert)
+        $hash = [Security.Cryptography.SHA256]::Create()
+        try { $fingerprint = [BitConverter]::ToString($hash.ComputeHash($leaf.RawData)).Replace('-','') }
+        finally { $hash.Dispose(); $leaf.Dispose() }
+        Write-Output "SHA256: $fingerprint"
+    }
     Write-Output "URL: $($config.url)"
     Write-Output "Token: $value"
     return

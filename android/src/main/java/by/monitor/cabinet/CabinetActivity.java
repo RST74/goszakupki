@@ -148,6 +148,11 @@ public class CabinetActivity extends Activity {
         token.setText(prefs.getString("token", ""));
         form.addView(url);
         form.addView(token);
+        EditText fingerprint = new EditText(this);
+        fingerprint.setSingleLine();
+        fingerprint.setHint("SHA-256 с рабочего ПК (если указан)");
+        fingerprint.setText(prefs.getString("pin", ""));
+        form.addView(fingerprint);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Сервер обновлений")
             .setView(form).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null)
             .setNeutralButton("Отключить", (d,w) -> {
@@ -161,7 +166,12 @@ public class CabinetActivity extends Activity {
             try { MobileSync.endpoint(address); }
             catch (Exception e) { url.setError("Введите HTTPS-адрес без пути"); return; }
             if (!key.matches("[A-Za-z0-9_-]{32,}")) { token.setError("Проверьте ключ сервера"); return; }
-            prefs.edit().putString("base", address).putString("token", key).apply();
+            String pin = fingerprint.getText().toString().trim().replace(":", "");
+            if (!pin.isEmpty() && !pin.matches("[A-Fa-f0-9]{64}")) {
+                fingerprint.setError("Введите 64 шестнадцатеричные цифры SHA-256");
+                return;
+            }
+            prefs.edit().putString("base", address).putString("token", key).putString("pin", pin).apply();
             MobileSync.schedule(this);
             dialog.dismiss();
             sync();

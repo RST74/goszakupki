@@ -1,4 +1,5 @@
 import json
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -18,7 +19,8 @@ from status_history import record
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell and DPAPI")
-def test_launcher_https_and_persistent_pairing(tmp_path):
+@pytest.mark.parametrize("automatic", [True, False])
+def test_launcher_https_and_persistent_pairing(tmp_path, automatic):
     root = Path(__file__).resolve().parents[1]
     project = tmp_path / "pilot pc"
     project.mkdir()
@@ -48,18 +50,26 @@ def test_launcher_https_and_persistent_pairing(tmp_path):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     setup = ["-Setup", "-ServerName", "localhost", "-BindAddress", "127.0.0.1",
-             "-Port", str(port), "-Certificate", str(cert), "-PrivateKey", str(key)]
+             "-Port", str(port)]
+    if not automatic:
+        setup.extend(["-Certificate", str(cert), "-PrivateKey", str(key)])
     assert run(check=False).returncode != 0
     first = run(*setup)
     pairing = run("-ShowConnection").stdout
-    url, bearer = [line.split(": ", 1)[1] for line in pairing.strip().splitlines()]
+    fields = dict(line.split(": ", 1) for line in pairing.strip().splitlines())
+    url, bearer = fields["URL"], fields["Token"]
     assert url == f"https://localhost:{port}"
     assert bearer not in first.stdout
     settings = tmp_path / "profile" / "Goszakupki/mobile-server.json"
+    if automatic:
+        cert = Path(json.loads(settings.read_text("utf-8"))["cert"])
+        der = ssl.PEM_cert_to_DER_cert(cert.read_text("ascii"))
+        assert fields["SHA256"] == hashlib.sha256(der).hexdigest().upper()
     assert bearer not in settings.read_text("utf-8")
     run(*setup)
     assert run("-ShowConnection").stdout == pairing
-    assert run(*setup[:-1], str(cert), check=False).returncode != 0
+    invalid = setup + ["-PrivateKey", str(cert)] if automatic else setup[:-1] + [str(cert)]
+    assert run(*invalid, check=False).returncode != 0
     assert run("-ShowConnection").stdout == pairing
     with closing(sqlite3.connect(project / "history.sqlite3")) as db:
         record(db, "pilot-01", "Проверено")

@@ -25,7 +25,7 @@ jobs:
       - run: python3 mobile_export.py --demo --output android/src/androidTest/assets/mobile.json
       - name: Create temporary TLS identity for the emulator test
         run: |
-          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' -keyout "$RUNNER_TEMP/pilot.key" -out android/src/androidTest/assets/pilot.crt
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -sha256 -nodes -days 1 -subj '/CN=Goszakupki' -addext 'subjectAltName=DNS:localhost' -addext 'basicConstraints=critical,CA:FALSE' -addext 'extendedKeyUsage=serverAuth' -keyout "$RUNNER_TEMP/pilot.key" -out android/src/androidTest/assets/pilot.crt
       - run: gradle -p android assembleDebug assembleDebugAndroidTest
       - name: Prepare offline pilot kit
         run: |

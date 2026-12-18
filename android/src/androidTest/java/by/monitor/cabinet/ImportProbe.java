@@ -52,21 +52,32 @@ public class ImportProbe extends Instrumentation {
     }
 
     private void verifyAutoSync(String expected) throws Exception {
-        // Only this test process trusts the ephemeral CI certificate.
-        java.security.KeyStore store = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        store.load(null);
+        java.security.cert.Certificate leaf;
         try (java.io.InputStream in = getContext().getAssets().open("pilot.crt")) {
-            store.setCertificateEntry("pilot", java.security.cert.CertificateFactory
-                    .getInstance("X.509").generateCertificate(in));
+            leaf = java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(in);
         }
-        javax.net.ssl.TrustManagerFactory trust = javax.net.ssl.TrustManagerFactory.getInstance(
-                javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
-        trust.init(store);
-        javax.net.ssl.SSLContext tls = javax.net.ssl.SSLContext.getInstance("TLS");
-        tls.init(null, trust.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(tls.getSocketFactory());
-        MobileSync.settings(getTargetContext()).edit().putString("base", "https://localhost:18766")
-                .putString("token", "offline-pilot-test-key-only-for-emulator").commit();
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(leaf.getEncoded());
+        StringBuilder pin = new StringBuilder();
+        for (byte value : digest) pin.append(String.format(java.util.Locale.ROOT, "%02X", value));
+        android.content.SharedPreferences prefs = MobileSync.settings(getTargetContext());
+        String incorrect = (pin.charAt(0) == '0' ? "1" : "0") + pin.substring(1);
+        prefs.edit().putString("base", "https://localhost:18766")
+                .putString("token", "offline-pilot-test-key-only-for-emulator")
+                .putString("pin", incorrect).commit();
+        try {
+            MobileSync.download(getTargetContext());
+            throw new IllegalStateException("Incorrect certificate fingerprint accepted");
+        } catch (javax.net.ssl.SSLHandshakeException expectedFailure) {
+            // The phone rejected the certificate before sending its credentials.
+        }
+        prefs.edit().putString("pin", pin.toString()).putString("base", "https://127.0.0.1:18766").commit();
+        try {
+            MobileSync.download(getTargetContext());
+            throw new IllegalStateException("Incorrect server name accepted");
+        } catch (javax.net.ssl.SSLException expectedFailure) {
+            // The test certificate is valid only for localhost.
+        }
+        prefs.edit().putString("base", "https://localhost:18766").commit();
         startActivitySync(new Intent(getTargetContext(), CabinetActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         File cached = new File(getTargetContext().getFilesDir(), "history.json");
