@@ -10,7 +10,7 @@ import android.text.TextWatcher;
 import android.util.AtomicFile;
 import android.widget.*;
 import com.journeyapps.barcodescanner.ScanOptions;
-import com.journeyapps.barcodescanner.ScanContract;
+import com.google.zxing.client.android.Intents;
 
 import java.io.*;
 
@@ -109,7 +109,7 @@ public class CabinetActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == SCAN && result == RESULT_OK) {
             try {
-                Pairing pairing = new Pairing(new ScanContract().parseResult(result, data).getContents());
+                Pairing pairing = new Pairing(data == null ? null : data.getStringExtra(Intents.Scan.RESULT));
                 configure(pairing);
             } catch (Exception e) {
                 Toast.makeText(this, "Нужен QR-код подключения с рабочего ПК", Toast.LENGTH_LONG).show();
