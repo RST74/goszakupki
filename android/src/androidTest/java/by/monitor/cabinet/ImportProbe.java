@@ -114,14 +114,26 @@ public class ImportProbe extends Instrumentation {
         image.getPixels(pixels, 0, width, 0, 0, width, height);
         com.google.zxing.BinaryBitmap qr = new com.google.zxing.BinaryBitmap(
                 new com.google.zxing.common.HybridBinarizer(new com.google.zxing.RGBLuminanceSource(width, height, pixels)));
-        String contents = new com.google.zxing.qrcode.QRCodeReader().decode(qr).getText();
+        // The fixture is a lossless, axis-aligned PNG, with no camera perspective.
+        com.google.zxing.qrcode.QRCodeReader reader = new com.google.zxing.qrcode.QRCodeReader();
+        java.util.Map<com.google.zxing.DecodeHintType, Object> hints =
+                new java.util.EnumMap<>(com.google.zxing.DecodeHintType.class);
+        hints.put(com.google.zxing.DecodeHintType.TRY_HARDER, Boolean.TRUE);
+        String contents;
+        try {
+            contents = reader.decode(qr, hints).getText();
+        } catch (com.google.zxing.NotFoundException missedFinder) {
+            hints.put(com.google.zxing.DecodeHintType.PURE_BARCODE, Boolean.TRUE);
+            contents = reader.decode(qr, hints).getText();
+        }
         Pairing pairing = new Pairing(contents);
         if (!pin.toString().equalsIgnoreCase(pairing.pin)) throw new IllegalStateException("Incorrect QR pin");
         prefs.edit().clear().commit();
         CabinetActivity activity = (CabinetActivity) startActivitySync(new Intent(getTargetContext(), CabinetActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        final String scanned = contents;
         runOnMainSync(() -> activity.onActivityResult(2, Activity.RESULT_OK,
-                new Intent().putExtra("SCAN_RESULT", contents).putExtra("SCAN_RESULT_FORMAT", "QR_CODE")));
+                new Intent().putExtra("SCAN_RESULT", scanned).putExtra("SCAN_RESULT_FORMAT", "QR_CODE")));
         android.app.UiAutomation ui = getUiAutomation();
         android.accessibilityservice.AccessibilityServiceInfo info = ui.getServiceInfo();
         info.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;

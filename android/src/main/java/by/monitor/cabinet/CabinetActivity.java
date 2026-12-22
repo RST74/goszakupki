@@ -319,6 +319,7 @@ public class CabinetActivity extends Activity {
             dialog.dismiss();
             ScanOptions options = new ScanOptions();
             options.setDesiredBarcodeFormats(ScanOptions.QR_CODE);
+            options.addExtra(com.google.zxing.DecodeHintType.TRY_HARDER.name(), true);
             options.setPrompt("Наведите камеру на QR-код рабочего ПК");
             options.setBeepEnabled(false);
             startActivityForResult(options.createScanIntent(this), SCAN);
