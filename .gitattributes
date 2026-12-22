@@ -1,0 +1,2 @@
+# Keep CRLF in the Git blob itself: GitHub ZIP downloads skip checkout conversion.
+Start.cmd -text whitespace=cr-at-eol
