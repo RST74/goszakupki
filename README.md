@@ -1,5 +1,7 @@
 # Мониторинг статусов закупок
 
+**[Скачать APK для Android 8 и новее](https://github.com/RST74/goszakupki/releases/download/v0.5.0/goszakupki-0.5.apk)** — тестовая версия 0.5.
+
 **[Установка на Windows и подключение Android 0.5 (PDF, 22 страницы)](docs/Goszakupki-Windows-Android-0.5.pdf)**
 
 Сборщик проверяет публичный этап закупки по точному номеру на goszakupki.by.
