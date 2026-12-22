@@ -1,0 +1,33 @@
+name: Publish tested Android 0.5 APK
+on:
+  push:
+    branches: [codex/publish-android-05]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify the tested archive and extract only the APK
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/51101916669" --jq '.conclusion' | grep -Fx success
+          gh api "repos/$GH_REPO/actions/artifacts/17565811017/zip" > kit.zip
+          echo "8efbe3f1f74eb529b6a36908733d44b7738f8d3cf30b09ad1a002f3e66e094df  kit.zip" | sha256sum -c -
+          unzip -p kit.zip goszakupki-debug.apk > goszakupki-0.5.apk
+          unzip -tq goszakupki-0.5.apk
+          apktool=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$apktool" verify --print-certs goszakupki-0.5.apk
+          "$(dirname "$apktool")/aapt" dump badging goszakupki-0.5.apk > info.txt
+          grep -F "package: name='by.monitor.cabinet' versionCode='5' versionName='0.5'" info.txt
+          sha256sum goszakupki-0.5.apk > goszakupki-0.5.apk.sha256
+      - name: Publish original signed test APK
+        run: |
+          gh release create v0.5.0 goszakupki-0.5.apk goszakupki-0.5.apk.sha256 \
+            --target 6f614f484b93754393586d115b593b40b8a86853 --prerelease \
+            --title "Мои закупки · Android 0.5" \
+            --notes "Тестовая сборка для Android 8 и новее. Для установки скачайте goszakupki-0.5.apk. Подключение к ПК описано в [руководстве на странице 12](https://github.com/RST74/goszakupki/blob/main/docs/Goszakupki-Windows-Android-0.5.pdf). При несовпадении тестовых подписей см. страницу 19 перед переустановкой."
