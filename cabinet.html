@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мои закупки · Мониторинг</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#19243e;font:14px/1.45 "Segoe UI",Arial,sans-serif;--blue:#414fd4;--line:#e4e8f1;--muted:#60708c}
+button,input,select{font:inherit;color:inherit}button,a,select,summary{cursor:pointer}a{color:var(--blue);text-decoration:none}
+button,select,input,.btn{border:1px solid #dce1ec;background:white;border-radius:10px;padding:10px 15px;min-height:42px}
+button,.btn,.flex,nav,header section,.brand,.icon,.pill,.cell,.tools{display:flex;align-items:center;gap:9px}
+button,.btn{font-weight:600;justify-content:center;transition:.15s}button:hover,.btn:hover{border-color:#abb4ec;color:var(--blue);background:#f6f7ff}button:disabled{opacity:.5;cursor:default}
+.primary{background:var(--blue);border-color:transparent;color:white;box-shadow:0 3px 6px #3445c324}.primary:hover{color:white;background:#323fbe}
+svg{width:19px;height:19px;flex:none}section,main{width:min(1240px,93%);margin:auto}header{background:white;border-bottom:1px solid var(--line)}
+header section{height:74px;gap:6%}.brand{font-size:21px;font-weight:700;letter-spacing:-.7px}.brand svg{width:36px;height:36px}
+nav{height:100%;gap:24px}nav button,.bare{background:none;border:0;color:var(--muted);padding:4px}nav button{height:100%;border-radius:0;border-bottom:3px solid transparent;padding:3px 2px 0}
+nav .on{color:var(--blue);border-color:var(--blue)}#mode{margin-left:auto;font-weight:600;color:#52617d;font-size:13px}
+h1,h2,p{margin:0}h1{font-size:32px;letter-spacing:-1px}h2{font-size:20px;letter-spacing:-.4px}p,small{color:var(--muted)}small{font-size:13px}
+.heading{justify-content:space-between;margin:33px 0 25px;flex-wrap:wrap;gap:15px}.heading p{margin-top:4px}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:17px;margin-bottom:26px}
+.stat,.panel,dialog{background:white;border:1px solid var(--line);border-radius:17px;box-shadow:0 3px 9px #1e2e5e04}
+.stat{position:relative;padding:19px 21px;overflow:hidden;font-weight:600;color:#57657e}
+.stat b{display:block;color:#182440;font-size:32px;line-height:1.2;margin-top:8px}.stat .icon{position:absolute;right:18px;top:calc(50% - 21px)}
+.icon{width:42px;height:42px;border-radius:13px;justify-content:center;flex:none}.icon svg{width:22px;height:22px}
+.stat:first-child{background:linear-gradient(115deg,#3746c8,#6365eb);color:#e6eaff;border:none}.stat:first-child b{color:white}
+.wave{position:absolute;right:0;bottom:0;width:61%;height:100%;opacity:.27}
+.green{color:#087760;background:#def6ee}.purple{color:#6843ba;background:#f0eafe}.orange{color:#a75312;background:#fff0db}.blue{color:#3354b8;background:#e8efff}.red{color:#b23854;background:#ffe8ee}.gray{color:#546279;background:#edf0f6}
+.panel{overflow:hidden;margin-bottom:20px}.tools{padding:20px 22px;gap:12px;flex-wrap:wrap}.search{position:relative;flex:1;min-width:220px}.search input{padding-left:42px;width:100%}.search svg{position:absolute;top:12px;left:14px;color:#7988a3}select{max-width:100%}
+table{width:100%;border-collapse:collapse;text-align:left}th,td{border-top:1px solid var(--line);padding:16px 13px}th{font-size:13px;font-weight:600;background:#f8f9fd;color:#5e6d87;padding-block:10px}
+th button{font-size:inherit;padding:0;min-height:24px;border:0;border-radius:0;background:none;text-align:left;gap:5px}th svg{width:14px;height:14px}
+th:first-child,td:first-child{padding-left:23px}th:last-child,td:last-child{padding-right:21px}
+td:first-child{width:34%}.cell{gap:13px}.cell .icon{width:37px;height:40px;border-radius:10px}.cell svg{width:20px}
+td strong{display:block;font-size:15px;font-weight:600}.clip{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+td small{display:block;margin-top:3px}.pill{display:inline-flex;font-size:12px;font-weight:600;line-height:1.3;padding:6px 10px;gap:7px;border-radius:14px}
+.pill:before{content:"";background:currentColor;width:6px;height:6px;border-radius:50%;flex:none}
+[data-card]{cursor:pointer}[data-card]:hover{background:#f8f9ff}.price{white-space:nowrap;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}.price button{margin-left:auto}
+.rowbtn{min-height:28px;color:#8390a9}.foot,footer{padding:16px 22px;justify-content:space-between;color:var(--muted);font-size:13px;flex-wrap:wrap}.foot{border-top:1px solid var(--line)}footer{padding:0 2px 35px}
+.empty{text-align:center;padding:46px 16px}.empty .icon{margin:0 auto 15px;width:60px;height:60px}.empty p{margin:8px auto 20px;max-width:450px}.empty .flex{justify-content:center;flex-wrap:wrap}
+dialog{padding:26px;width:min(510px,94%);max-height:90vh;color:inherit;box-shadow:0 22px 90px #15224e33;overflow-wrap:anywhere}dialog::backdrop{background:#111d4166;backdrop-filter:blur(3px)}
+dialog .bare{float:right;min-height:30px}dialog h2{margin:10px 0}dialog p{margin-bottom:17px}dialog input{width:100%;margin:7px 0 15px}dl{display:grid;grid-template-columns:40% 1fr;gap:12px 8px}dt{color:var(--muted)}dd{margin:0;font-weight:600}
+article{padding:18px 22px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}article:last-child{border:0}article p{margin-top:6px}
+li{margin:10px 0}li small{display:block}#notice{background:#e5eafe;color:#293d95;padding:12px 16px;border-radius:10px;margin-bottom:18px} [hidden]{display:none!important}
+@media(max-width:1050px){.cell .icon{display:none}.stat{padding:16px}.stat .icon{top:auto;bottom:13px;width:32px;height:32px}td,th{padding:13px 8px}header section{gap:3%}nav{gap:12px}.tools select{max-width:215px}}
+@media(max-width:850px){header section{flex-wrap:wrap;height:auto;padding-top:13px}nav{order:3;width:100%;height:48px;gap:16px}nav button{font-size:13px}nav svg{display:none}#stats{grid-template-columns:1fr 1fr;gap:10px}.heading{margin:20px 0}h1{font-size:26px}.stat{font-size:13px;padding:13px}.stat b{font-size:24px}.stat .icon{right:10px;bottom:9px}.tools{padding:13px;gap:8px}.search{flex-basis:100%}.tools select{flex:1;min-width:0}.tools button{padding:8px}.tools .bare{font-size:12px}
+table,tbody{display:block}tr{display:grid;grid-template-columns:1fr auto;padding:15px;gap:9px;border-top:1px solid var(--line);align-items:center}thead tr{display:flex;flex-wrap:wrap;gap:10px;background:#f8f9fd}th,td,th:first-child,td:first-child,td:last-child{border:0;padding:0;width:auto}td:first-child,td:nth-child(3){grid-column:1/-1}td:last-child{grid-column:2;grid-row:2;justify-self:end}td:nth-child(4):before{content:"До ";color:var(--muted)}th:first-child,th:last-child{display:none}.foot{padding:12px}.brand{font-size:18px}.heading button{font-size:13px}.price{white-space:normal}}
+</style></head>
+<body data-state="@DATA@">
+<header><section><div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#4553d9"/><path fill="#fff" d="M7 12l11-6 11 6-11 6z"/><path fill="none" stroke="#fff" stroke-width="2.7" stroke-linejoin="round" d="M7 18l11 6 11-6M7 24l11 6 11-6"/></svg>Закупки</div><nav></nav><div class="flex" id="mode"></div></section></header>
+<main><div class="flex heading"><div><h1></h1><p id="subtitle"></p></div><div class="flex" id="actions"></div></div>
+<div id="notice" role="status" hidden></div><div id="stats"></div>
+<div id="list" class="panel"><div class="tools">
+<label class="search"><input type="search" id="q" aria-label="Поиск" placeholder="Номер, ГИАС, предмет или организация"></label>
+<select id="status" aria-label="Статус"><option value="">Все статусы</option></select>
+<select id="proc" aria-label="Вид процедуры"><option value="">Все процедуры</option></select>
+<button class="bare" id="reset">Сбросить</button></div><div id="result"></div></div>
+<div id="audit"></div><footer class="flex"><span>Время по Минску · UTC+3</span><a href="https://goszakupki.by/tenders/posted" target="_blank" rel="noreferrer">Объявленные закупки ↗</a></footer>
+</main><dialog><button class="bare" aria-label="Закрыть" onclick="this.parentNode.close()">✕</button><div id="body"></div></dialog>
+<script>
+const $=s=>document.querySelector(s), D=JSON.parse(document.body.dataset.state), {cards,demo,runs,checks}=D
+const paths={
+grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+clock:'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v6l3 2',
+log:'M5 3h14v18H5z M9 8h6m-6 4h6m-6 4h3',
+pc:'M2 4h20v13H2z M8 21h8m-4-4v4',
+plus:'M12 5v14M5 12h14',refresh:'M20 5v6h-6M4 19v-6h6M4 9a8 8 0 0 1 15-1l1 3M4 13l1 3a8 8 0 0 0 15-1',
+search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zM15 15l6 6',
+doc:'M5 2h9l5 5v15H5z M14 2v6h5 M9 12h6m-6 4h4',
+check:'M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z M8 12l3 3 5-6',
+sort:'M8 20V4L4 8M16 4v16l4-4',right:'M9 5l7 7-7 7',left:'M15 5l-7 7 7 7',
+pulse:'M2 12h5l3-9 4 18 3-9h5',folder:'M3 5h7l2 3h9v12H3z'
+}
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
+const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const state=c=>c.history[0]?.[0]||'Ожидает проверки'
+const tone=s=>s.startsWith('Подача предложений')?'green':s.startsWith('Подача документов')?'purple':s==='Завершен'?'blue':s==='Отменен'?'red':s==='Различен по лотам'?'orange':'gray'
+const pill=s=>'<span class="pill '+tone(s)+'">'+esc(s)+'</span>'
+const stamp=s=>s?s.slice(0,10).split('-').reverse().join('.')+' в '+s.slice(11,16):'нет данных'
+const nav=['Мои закупки','Изменения','Журнал проверок']
+$('nav').innerHTML=nav.map((v,i)=>'<button onclick="view('+i+')">'+icon(['grid','clock','log'][i])+v+'</button>').join('')
+$('#mode').innerHTML=demo?'<span class="pill orange">Демо</span>'+(D.demoOnly?'':'<a href="/">В кабинет</a>'):icon('pc')+'На этом ПК'
+$('#actions').innerHTML=D.readonly?'Только чтение':demo?(D.demoOnly?'':'<a class="btn primary" href="/">Открыть свой кабинет</a>'):'<button id="check" onclick="checkAll()">'+icon('refresh')+'Проверить</button><button class="primary" onclick="add()">'+icon('plus')+'Добавить закупку</button>'
+$('.search').insertAdjacentHTML('afterbegin',icon('search'))
+const changes=cards.flatMap((c,i)=>c.history.slice(0,-1).map(([s,t],j)=>({i,s,t,old:c.history[j+1][0]}))).sort((a,b)=>b.t.localeCompare(a.t))
+const count=s=>cards.filter(c=>state(c).startsWith(s)).length
+const wave='<svg viewBox="0 0 170 110" preserveAspectRatio="none" class="wave">'+Array.from({length:22},(_,i)=>'<path d="M-5 '+(92+i*3)+' Q55 '+(115+i*3)+' 88 '+(55+i*3)+' T180 '+(9+i*3)+'" fill="none" stroke="white" stroke-width=".8"/>').join('')+'</svg>'
+$('#stats').innerHTML=[['Всего закупок',cards.length],['Подача предложений',count('Подача предложений'),'green','pulse'],['Подача документов',count('Подача документов'),'purple','doc'],['Завершено',count('Завершен'),'blue','check']].map(([label,n,color,k],i)=>'<div class="stat">'+label+'<b>'+n+'</b>'+(i?'<div class="icon '+color+'">'+icon(k)+'</div>':wave)+'</div>').join('')
+for(const [id,values] of [['#status',cards.map(state)],['#proc',cards.map(c=>c.procedure)]]){
+ for(const v of [...new Set(values.filter(Boolean))].sort()) $(id).add(new Option(v,v))
+ $(id).onchange=()=>{page=0;draw()}
+}
+let page=0, sort='', dir=1
+$('#q').value=D.query
+$('#q').oninput=()=>{page=0;draw()}
+$('#reset').onclick=()=>{
+ if(D.query){location.href=demo?'/?demo=1':'/';return}
+ $('#q').value=$('#status').value=$('#proc').value=sort='';page=0;draw()
+}
+const cols=[['','Предмет закупки'],['number','Номер'],['status','Статус'],['deadline','Приём до'],['price','Стоимость'],['','']]
+function order(key){dir=sort===key?-dir:1;sort=key;page=0;draw()}
+function value(c,k){
+ if(k==='status')return state(c)
+ if(k==='deadline')return c.deadline?.split('.').reverse().join('')
+ if(k==='price')return c.price?parseFloat(c.price.replace(/\s/g,'').replace(',','.')):null
+ return c[k]
+}
+function draw(){
+ const query=$('#q').value.trim().toLowerCase()
+ let rows=cards.filter(c=>(!$('#status').value||state(c)===$('#status').value)&&(!$('#proc').value||c.procedure===$('#proc').value)&&[c.number,c.external,c.subject,c.customer].some(v=>v?.toLowerCase().includes(query)))
+ if(sort)rows.sort((a,b)=>{
+ const x=value(a,sort),y=value(b,sort)
+ if(x==null||y==null||x===''||y==='')return Number(x==null||x==='')-Number(y==null||y==='')
+ return dir*(sort==='price'?x-y:x.localeCompare(y,'ru',{numeric:true}))
+ })
+ if(!rows.length){
+ $('#result').innerHTML='<div class="empty"><div class="icon blue">'+icon('folder')+'</div>'+(cards.length||D.query||D.readonly?'<h2>Совпадений нет</h2><p>Попробуйте другой запрос или сбросьте фильтры.</p>':'<h2>Добавьте первую закупку</h2><p>Введите номер с площадки и нажмите «Проверить». Здесь появятся статус, срок и история закупки.</p><div class="flex"><button class="primary" onclick="add()">Добавить номер</button><a class="btn" href="/?demo=1">Посмотреть демо</a></div>')+'</div>';return
+ }
+ const start=page*20
+ $('#result').innerHTML='<table><thead><tr>'+cols.map(([k,label])=>'<th class="'+(k==='price'?'price':'')+'">'+(k?'<button data-order="'+k+'">'+label+(sort===k?(dir===1?' ↑':' ↓'):icon('sort'))+'</button>':label)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(start,start+20).map(c=>{
+ const i=cards.indexOf(c)
+ return '<tr data-card="'+i+'"><td><div class="cell"><span class="icon '+tone(state(c))+'">'+icon('doc')+'</span><div><strong class="clip">'+esc(c.subject||c.number)+'</strong><small class="clip">'+esc(c.customer||(!c.history.length?'Нет данных с площадки':'Предмет не указан'))+'</small></div></div></td><td>'+esc(c.number)+'<small>'+esc(c.external)+'</small></td><td>'+pill(state(c))+'</td><td>'+esc(c.deadline||'—')+'</td><td class="price">'+esc(c.price||'—')+'</td><td><button class="bare rowbtn" aria-label="Открыть '+esc(c.number)+'">'+icon('right')+'</button></td></tr>'
+ }).join('')+'</tbody></table><div class="flex foot">Показано '+(start+1)+'–'+Math.min(start+20,rows.length)+' из '+rows.length+'<div class="flex"><button class="bare" aria-label="Назад" onclick="page--; draw()" '+(!page?'disabled':'')+'>'+icon('left')+'</button>'+(page+1)+' / '+Math.ceil(rows.length/20)+'<button class="bare" aria-label="Вперёд" onclick="page++; draw()" '+(start+20>=rows.length?'disabled':'')+'>'+icon('right')+'</button></div></div>'
+}
+document.addEventListener('click',e=>{
+ const row=e.target.closest('[data-card]'),head=e.target.closest('[data-order]')
+ if(row)detail(cards[+row.dataset.card])
+ if(head)order(head.dataset.order)
+})
+function modal(html){$('#body').innerHTML=html;$('dialog').showModal()}
+function detail(c){
+ const fields=[['Организация',c.customer],['Вид процедуры',c.procedure],['ГИАС / Тендеры',c.external],['Приём до',c.deadline],['Стоимость',c.price],['В списке проверок',D.readonly?'—':c.watched?'Да':'Нет'],['Последняя попытка',stamp(c.checked?.[0])],['Успешная проверка',stamp(c.checked?.[1])]]
+ modal(pill(state(c))+'<h2>'+esc(c.subject||c.number)+'</h2><p>'+esc(c.number)+'</p><dl>'+fields.map(([name,v])=>'<dt>'+name+'</dt><dd>'+esc(v||'—')+'</dd>').join('')+'</dl><h3>История статусов</h3><ol>'+c.history.map(([s,t])=>'<li>'+esc(s)+'<small>'+stamp(t)+'</small></li>').join('')+'</ol>'+(c.history.length?'':'<p>Пока нет успешных проверок.</p>')+(demo?'':'<a class="btn" target="_blank" rel="noreferrer" href="https://goszakupki.by/tenders/posted?TendersSearch%5Bnum%5D='+encodeURIComponent(c.number)+'">Найти на площадке ↗</a>'))
+}
+function view(i){
+ $('h1').textContent=nav[i]
+ $('nav').querySelectorAll('button').forEach((btn,j)=>btn.classList.toggle('on',i===j))
+ $('#subtitle').textContent=demo?'Демонстрационные данные · Пример работы кабинета':i===1?'Смена статусов без первых наблюдений':i===2?'Последние 10 обходов и проверки по номерам':runs.length?'Последний обход начат '+stamp(runs[0][0]):'Локальная история и статусы с goszakupki.by'
+ $('#list').hidden=$('#stats').hidden=i!==0
+ const panel=(a,empty)=>'<div class="panel">'+(a.join('')||'<article>'+empty+'</article>')+'</div>'
+ $('#audit').innerHTML=i===0?'':i===1?panel(changes.map(({i,s,t,old})=>'<article><button class="bare" onclick="detail(cards['+i+'])">'+esc(cards[i].number)+' · '+stamp(t)+'</button>'+pill(old)+' → '+pill(s)+'</article>'),'Изменений статусов пока нет.'):panel(runs.map(([start,end,total,n,errors,reason])=>'<article><strong>'+stamp(start)+' · '+(reason?'Остановлен':end?'Завершён':'Нет отметки завершения')+'</strong><p>Проверено '+n+' из '+total+' · Ошибок '+errors+' '+esc(reason)+'</p></article>'),'Проверок пока нет.')+panel(checks.map(([n,t,s])=>'<article>'+esc(n)+'<p>Попытка '+stamp(t)+' · Успешная проверка '+stamp(s)+'</p></article>'),'Нет записей по номерам.')
+}
+function notice(msg){$('#notice').hidden=!msg;$('#notice').textContent=msg}
+async function send(path,body){
+ const r=await fetch(path,{method:'POST',headers:{'X-Cabinet':'1'},body})
+ const msg=await r.text()
+ if(!r.ok)throw Error(msg)
+ sessionStorage.setItem('statusMessage',msg);location.replace('/')
+}
+async function checkAll(){
+ $('#check').disabled=true;notice('Проверяем список на площадке. Дождитесь окончания обхода…')
+ try{await send('/check','')}catch(e){notice(e.message);$('#check').disabled=false}
+}
+function add(){
+ modal('<h2>Добавить закупку</h2><p>Скопируйте полный номер из первой колонки на goszakupki.by.</p><form><label>Номер закупки<input name="num" autofocus required maxlength="13" placeholder="auc0003924869"></label><p role="alert"></p><button class="primary">Добавить в список</button></form>')
+ $('form').onsubmit=async e=>{e.preventDefault();try{await send('/add',$('form input').value)}catch(err){$('form p').textContent=err.message}}
+}
+view(0);draw()
+notice(sessionStorage.getItem('statusMessage'));sessionStorage.removeItem('statusMessage')
+</script></body></html>

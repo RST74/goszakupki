@@ -11,6 +11,8 @@ import java.util.*;
 final class Snapshot {
     final Map<String, List<String[]>> history = new LinkedHashMap<>();
     final String caption;
+    final boolean demo;
+    final Map<String, Map<String, String>> details = new HashMap<>();
     private final byte[] raw;
 
     Snapshot(InputStream input) throws IOException, JSONException {
@@ -25,7 +27,8 @@ final class Snapshot {
         raw = data.toByteArray();
         JSONObject obj = new JSONObject(new String(raw, StandardCharsets.UTF_8));
         if (!"goszakupki-history-v1".equals(obj.getString("format"))) throw new IOException("Unknown format");
-        caption = (obj.getBoolean("demo") ? "Демонстрационный снимок" : "Снимок") + " от "
+        demo = obj.getBoolean("demo");
+        caption = (demo ? "Демонстрационный снимок" : "Снимок") + " от "
                 + OffsetDateTime.parse(obj.getString("exported"))
                     .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm XXX"));
         JSONArray rows = obj.getJSONArray("history");
@@ -39,6 +42,20 @@ final class Snapshot {
                     .add(new String[]{row.getString(1), row.getString(2)});
         }
         if (history.isEmpty()) throw new IOException("Empty history");
+        if (obj.has("details")) {
+            JSONObject cards = obj.getJSONObject("details");
+            for (String number : history.keySet()) {
+                if (!cards.has(number)) continue;
+                JSONObject card = cards.getJSONObject(number);
+                Map<String, String> fields = new LinkedHashMap<>();
+                for (String key : Arrays.asList("subject", "customer", "external", "procedure", "deadline", "price")) {
+                    if (!card.has(key)) continue;
+                    if (!(card.get(key) instanceof String)) throw new IOException("Invalid tender field");
+                    if (!card.getString(key).trim().isEmpty()) fields.put(key, card.getString(key));
+                }
+                details.put(number, fields);
+            }
+        }
     }
 
     void save(AtomicFile file) throws IOException {

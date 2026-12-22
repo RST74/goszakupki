@@ -11,7 +11,7 @@ from config import REQUEST_DELAY_MAX, REQUEST_DELAY_MIN
 from requests import Session
 from fetcher import fetch_results, SiteRestriction
 from status_history import record
-from tender_parser import extract_status
+from tender_parser import extract_tender
 from journal import begin_run, finish_run, save_check
 
 
@@ -48,8 +48,8 @@ def check_run(numbers, db, run_id, session):
                     db.execute("INSERT INTO run_stops VALUES (?, ?, NULL)", (run_id, active[0]))
                 print(active[0], file=sys.stderr)
                 return 1
-            status = extract_status(fetch_results(number, session), number)
-            message = record(db, number, status, run_id)
+            status, details = extract_tender(fetch_results(number, session), number)
+            message = record(db, number, status, run_id, details)
             print(f"{number}: {message}" if message == "Без изменений" else message)
         except SiteRestriction as exc:
             with db:

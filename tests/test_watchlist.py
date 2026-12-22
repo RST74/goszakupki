@@ -14,7 +14,7 @@ def test_watchlist_bom_comments_and_duplicates(tmp_path):
 def test_batch_continues_after_timeout(tmp_path):
     path = tmp_path / "history.sqlite3"
     with patch.object(main, "fetch_results", side_effect=[TimeoutError(), b"html"]), \
-         patch.object(main, "extract_status", return_value="Этап"), \
+         patch.object(main, "extract_tender", return_value=("Этап", {})), \
          patch.object(main.time, "sleep") as pause:
         assert main.check_numbers(["001", "002"], path) == 1
         pause.assert_called_once()

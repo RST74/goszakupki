@@ -1,11 +1,12 @@
 """Локальная история наблюдений за статусом закупки по её номеру."""
 import argparse
+import json
 import sqlite3
 from pathlib import Path
 from journal import save_check
 
 
-def record(db, number, status, run_id=None):
+def record(db, number, status, run_id=None, details=None):
     number = number.strip()
     status = " ".join(status.split())
     if not number or not status:
@@ -27,6 +28,10 @@ def record(db, number, status, run_id=None):
         ).fetchone()
         if run_id is not None:
             save_check(db, run_id, number)
+        if details is not None:
+            db.execute("CREATE TABLE IF NOT EXISTS tender_details(number TEXT PRIMARY KEY, payload TEXT)")
+            db.execute("INSERT OR REPLACE INTO tender_details VALUES (?, ?)",
+                       (number, json.dumps(details, ensure_ascii=False)))
         if previous and previous[0] == status:
             return "Без изменений"
         event = db.execute("INSERT INTO status_history(number, status) VALUES (?, ?)", (number, status))

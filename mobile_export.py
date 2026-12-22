@@ -7,18 +7,20 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from cabinet import observations
+from cabinet import demo_data, observations, read_details
 
 
 def snapshot_bytes(db_path, demo=False):
     rows = observations(db_path, demo)
     if not rows:
         raise ValueError("Сначала выполните успешную проверку или выберите --demo")
+    details = demo_data(rows)[0] if demo else read_details(db_path)
     snapshot = {
         "format": "goszakupki-history-v1",
         "exported": datetime.now(timezone(timedelta(hours=3))).isoformat(timespec="seconds"),
         "demo": demo,
         "history": rows,
+        "details": details,
     }
     data = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")
     if len(data) > 4 * 1024 * 1024:

@@ -52,12 +52,15 @@ def main(apk):
     assert "IMPORT_OK" in result, result
     adb("shell", "am", "start", "-n", package + "/.CabinetActivity")
     wait_for("Демонстрационный снимок")
+    wait_for("Сетевое оборудование")
     tap(wait_for("Поиск по номеру"))
     adb("shell", "input", "text", "017")
     adb("shell", "input", "keyevent", "KEYCODE_ENTER")
     tap(wait_for("ДЕМО-017"))
     history = wait_for("Подача документов/сведений")
     assert "Подача предложений" in history.get("text", "")
+    assert "68 000 BYN" in history.get("text", "")
+    assert "16.12.2026" in history.get("text", "")
     adb("shell", "am", "force-stop", package)
     adb("shell", "run-as", package, "rm", "cache/mobile.json")
     adb("shell", "svc", "wifi", "disable")
@@ -93,7 +96,7 @@ def verify_sync(package):
                     time.sleep(.2)
             for status in ("First", "Updated"):
                 with closing(sqlite3.connect(db)) as conn:
-                    record(conn, "PILOT-01", status)
+                    record(conn, "PILOT-01", status, details={"subject": "Pilot subject"})
                 result = adb("shell", "am", "instrument", "-w", "-e", "expectStatus", status,
                              package + ".test/by.monitor.cabinet.ImportProbe").stdout
                 assert "SYNC_OK" in result, result
@@ -102,6 +105,7 @@ def verify_sync(package):
             server.wait(timeout=10)
     adb("shell", "am", "start", "-n", package + "/.CabinetActivity")
     wait_for("Updated")
+    wait_for("Pilot subject")
     print("Android: автоматическая загрузка двух версий через HTTPS и кеш после остановки сервера прошли.")
 
 

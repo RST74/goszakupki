@@ -43,12 +43,40 @@ public class ImportProbe extends Instrumentation {
             while (!cache.isFile() && android.os.SystemClock.elapsedRealtime() < deadline)
                 android.os.SystemClock.sleep(100);
             if (!cache.isFile()) throw new IllegalStateException("Import timed out");
+            verifyChanges();
             result.putString("result", "IMPORT_OK");
             finish(Activity.RESULT_OK, result);
         } catch (Exception e) {
             result.putString("error", e.toString());
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void verifyChanges() throws Exception {
+        android.util.AtomicFile baseline = new android.util.AtomicFile(
+                new File(getTargetContext().getCacheDir(), "notify-test.json"));
+        baseline.delete();
+        org.json.JSONObject data = new org.json.JSONObject();
+        data.put("format", "goszakupki-history-v1").put("demo", false)
+                .put("exported", "2026-12-09T14:00:00+03:00");
+        org.json.JSONArray first = new org.json.JSONArray().put("001").put("First").put("09:00");
+        data.put("history", new org.json.JSONArray().put(first));
+        Snapshot old = parse(data);
+        if (MobileSync.changedCount(baseline, old) != 0) throw new IllegalStateException("First alert");
+        old.save(baseline);
+        data.put("details", new org.json.JSONObject().put("001", new org.json.JSONObject().put("price", "5 BYN")));
+        if (MobileSync.changedCount(baseline, parse(data)) != 0) throw new IllegalStateException("Price alert");
+        data.put("history", new org.json.JSONArray().put(
+                new org.json.JSONArray().put("001").put("Updated").put("10:00")).put(first));
+        Snapshot updated = parse(data);
+        if (MobileSync.changedCount(baseline, updated) != 1) throw new IllegalStateException("Missing change");
+        updated.save(baseline);
+        if (MobileSync.changedCount(baseline, updated) != 0) throw new IllegalStateException("Duplicate alert");
+        baseline.delete();
+    }
+
+    private Snapshot parse(org.json.JSONObject obj) throws Exception {
+        return new Snapshot(new java.io.ByteArrayInputStream(obj.toString().getBytes("UTF-8")));
     }
 
     private void verifyAutoSync(String expected) throws Exception {
