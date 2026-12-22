@@ -3,6 +3,7 @@ import argparse
 import hmac
 import os
 import re
+import socket
 import sqlite3
 import ssl
 from functools import partial
@@ -39,6 +40,33 @@ class SnapshotHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+class MobileServer(ThreadingHTTPServer):
+    # Windows SO_REUSEADDR may allow two servers to share a listening port.
+    allow_reuse_address = os.name != "nt"
+    allow_reuse_port = False
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def https_server(bind, port, db_path, cert, key, token):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,}", token):
+        raise ValueError("Некорректный токен HTTPS")
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(cert, key)
+    handler = partial(SnapshotHandler, db_path=db_path, token=token)
+    server = MobileServer((bind, port), handler)
+    try:
+        server.socket = tls.wrap_socket(server.socket, server_side=True)
+    except Exception:
+        server.server_close()
+        raise
+    return server
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--db", type=Path, default=Path(__file__).with_name("history.sqlite3"))
@@ -50,12 +78,7 @@ def main():
     token = os.environ.get("MOBILE_API_TOKEN", "")
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,}", token):
         cli.error("Задайте MOBILE_API_TOKEN (не менее 32 символов base64url)")
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.minimum_version = ssl.TLSVersion.TLSv1_2
-    tls.load_cert_chain(args.cert, args.key)
-    handler = partial(SnapshotHandler, db_path=args.db, token=token)
-    with ThreadingHTTPServer((args.bind, args.port), handler) as server:
-        server.socket = tls.wrap_socket(server.socket, server_side=True)
+    with https_server(args.bind, args.port, args.db, args.cert, args.key, token) as server:
         server.serve_forever()
 
 

@@ -4,19 +4,30 @@ chcp 65001 >nul
 cd /d "%~dp0" || goto fail
 title Goszakupki
 set "PY=venv\Scripts\python.exe"
-if exist "%PY%" goto deps
-echo Создаём окружение Python 3.12...
+set "BASE=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+set "PYTHONUTF8=1"
+if exist "%PY%" goto run
+echo [1/3] Подготовка Python 3.12...
+py -3.12 -V >nul 2>&1
+if not errorlevel 1 goto launcher
+if exist "%BASE%" goto local
+where winget.exe >nul 2>&1 || goto missing
+echo Устанавливаем Python 3.12 для текущего пользователя через WinGet.
+winget install --id Python.Python.3.12 --exact --source winget --scope user || goto missing
+if exist "%BASE%" goto local
+py -3.12 -V >nul 2>&1 || goto missing
+:launcher
 py -3.12 -m venv venv || goto fail
-:deps
-"%PY%" -c "import bs4, requests, dotenv" >nul 2>&1
-if not errorlevel 1 goto run
-echo Устанавливаем зависимости. Для этого нужен интернет.
-"%PY%" -m pip install -r requirements.txt || goto fail
+goto run
+:local
+"%BASE%" -m venv venv || goto fail
 :run
-echo Оставьте это окно открытым во время работы. Для выхода нажмите Ctrl+C.
-"%PY%" -X utf8 cabinet.py --open --port 0 || goto fail
+"%PY%" -X utf8 launch.py || goto fail
 exit /b 0
+:missing
+echo Установите Python 3.12 x64 с Python Launcher и Tcl/Tk, затем повторите запуск.
+echo https://www.python.org/downloads/release/python-31210/
 :fail
-echo Проверьте установку Python 3.12 с py.exe, доступ к сети и сообщение выше.
+echo Не удалось завершить запуск. Проверьте сообщение выше и доступ к сети.
 pause
 exit /b 1
