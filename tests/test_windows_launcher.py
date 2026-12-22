@@ -9,12 +9,14 @@ import ssl
 import subprocess
 import time
 import venv
-from contextlib import closing
+from contextlib import closing, ExitStack
+from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import pytest
 
+import launch
 from status_history import record
 
 
@@ -86,6 +88,16 @@ def test_launcher_https_and_persistent_pairing(tmp_path, automatic):
                 if attempt == 39 or proc.poll() is not None:
                     raise
                 time.sleep(.15)
+        # Only the scheduler is simulated. The separate Windows process, certificate,
+        # saved token and authenticated network requests are real.
+        with patch.object(launch, "ensure_task", return_value="existing") as ensure, \
+                patch.object(launch, "https_server") as local:
+            with ExitStack() as cabinet:
+                assert launch.mobile(cabinet, settings, autostart=True)[:2] == (url, bearer)
+            ensure.assert_called_once_with("mobile_autostart.ps1", "Ensure")
+            local.assert_not_called()
+        with urlopen(request, context=tls, timeout=3) as reply:
+            assert json.load(reply)["history"][0][0] == "pilot-01"
         with pytest.raises(HTTPError) as error:
             urlopen(url + "/v1/history", context=tls, timeout=2)
         assert error.value.code == 401

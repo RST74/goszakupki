@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import webbrowser
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
@@ -50,13 +51,35 @@ def dependencies():
     subprocess.run([sys.executable, "-m", "pip", "check"], check=True)
 
 
+def windows_env():
+    # Let Windows PowerShell locate its own modules even when started from pwsh 7.
+    return {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+
+
+def ensure_task(script, *args):
+    """Wait for registration, never elevate or change the Windows script policy."""
+    try:
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-File", str(ROOT / script), *args],
+            env=windows_env(), capture_output=True, timeout=45, check=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"Не удалось подтвердить задачу {script}: {exc}. "
+              "Проверьте права, политику PowerShell и Планировщик заданий. См. README.", flush=True)
+        return "failed"
+    state = result.stdout.decode("ascii", errors="replace").strip()
+    if state not in {"installed", "existing", "started", "disabled"}:
+        print(f"Нет подтверждения от {script}. Проверьте Планировщик заданий.", flush=True)
+        return "failed"
+    if state == "disabled":
+        print(f"Задача {script} отключена пользователем. Настройки сохранены.", flush=True)
+    return state
+
+
 def powershell(command, data=""):
     # Never include credentials in a command line, log or exception.
-    # Let Windows PowerShell locate its own modules even when started from pwsh 7.
-    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
     result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
                              "$ErrorActionPreference='Stop';" + command],
-                            input=data.encode("ascii"), capture_output=True, timeout=30, env=env)
+                            input=data.encode("ascii"), capture_output=True, timeout=30, env=windows_env())
     if result.returncode:
         raise RuntimeError("Проверьте доступ к Windows PowerShell, сети и профилю Windows.")
     return result.stdout.decode("ascii").strip()
@@ -133,8 +156,9 @@ def configure(path):
         cert = x509.load_pem_x509_certificate(Path(saved["cert"]).read_bytes())
         if cert.not_valid_after_utc > datetime.now(timezone.utc):
             return saved, token
-    with socket.socket() as test:
-        test.bind((address, port))
+    if not saved or saved["bind"] != address:
+        with socket.socket() as test:
+            test.bind((address, port))
     path.parent.mkdir(parents=True, exist_ok=True)
     sealed = saved["token"] if saved else powershell(
         "ConvertTo-SecureString ([Console]::In.ReadToEnd()) -AsPlainText -Force | ConvertFrom-SecureString",
@@ -156,7 +180,8 @@ def serve(stack, server):
     stack.callback(server.shutdown)
 
 
-def mobile(stack, path):
+def mobile(stack, path, *, autostart=False):
+    old_profile = path.read_bytes() if path.exists() else None
     config, token = configure(path)
     address, port = config["bind"], config["port"]
     host = urlsplit(config["url"]).hostname
@@ -165,6 +190,24 @@ def mobile(stack, path):
     from cryptography.hazmat.primitives import hashes
     leaf = x509.load_pem_x509_certificate(Path(config["cert"]).read_bytes())
     pin = leaf.fingerprint(hashes.SHA256()).hex().upper()
+    if autostart:
+        extra = ["-RestartServer"] if old_profile != path.read_bytes() else []
+        state = ensure_task("mobile_autostart.ps1", "Ensure", *extra)
+        if state in ("installed", "existing", "started"):
+            # Start-ScheduledTask returns before the listener is ready.
+            deadline = time.monotonic() + 15
+            while True:
+                try:
+                    check_https(address, port, host, trust, pin, token)
+                except (ConnectionError, socket.timeout):
+                    if time.monotonic() >= deadline:
+                        print("Автозапуск не ответил вовремя. Проверяем локальный запуск.")
+                        break
+                    time.sleep(.3)
+                else:
+                    print("HTTPS: задача входа в Windows настроена, сервер отвечает.", flush=True)
+                    return config["url"], token, pin
+    print("Резервный режим HTTPS. Оставьте окно запуска открытым.", flush=True)
     try:
         server = https_server(address, port, DB, config["cert"], config["key"], token)
     except OSError as exc:
@@ -173,6 +216,11 @@ def mobile(stack, path):
             raise
     else:
         serve(stack, server)
+    check_https(address, port, host, trust, pin, token)
+    return config["url"], token, pin
+
+
+def check_https(address, port, host, trust, pin, token):
     with socket.create_connection((address, port), timeout=5) as raw:
         with trust.wrap_socket(raw, server_hostname=host) as connection:
             if hashlib.sha256(connection.getpeercert(binary_form=True)).hexdigest().upper() != pin:
@@ -185,7 +233,6 @@ def mobile(stack, path):
                 if response.status == 503:
                     print("Нет доступного снимка. Добавьте номер, нажмите «Проверить», затем «Обновить» на телефоне.")
                 response.read()
-    return config["url"], token, pin
 
 
 def show_qr(url, token, pin):
@@ -236,8 +283,14 @@ def main():
         url = f"http://127.0.0.1:{web.server_port}/"
         print(f"Кабинет: {url}\nОставьте это окно открытым. Для остановки нажмите Ctrl+C.", flush=True)
         webbrowser.open(url)
+        schedule = ensure_task("install_schedule.ps1", "-Ensure")
+        if schedule == "installed":
+            print("Расписание создано: каждый день с 09:00 до 18:00 по Минску, каждый час.", flush=True)
+        elif schedule == "existing":
+            print("Ранее установленное расписание сохранено.", flush=True)
         try:
-            pairing = mobile(stack, Path(os.environ["LOCALAPPDATA"]) / "Goszakupki/mobile-server.json")
+            pairing = mobile(stack, Path(os.environ["LOCALAPPDATA"]) / "Goszakupki/mobile-server.json",
+                             autostart=True)
             print("HTTPS готов:", pairing[0], flush=True)
             show_qr(*pairing)
         except Exception as exc:

@@ -59,6 +59,8 @@ def test_cabinet_survives_no_network(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(launch, "DB", tmp_path / "test.sqlite3")
     monkeypatch.setattr(launch, "dependencies", lambda: None)
+    schedule = Mock(return_value="installed")
+    monkeypatch.setattr(launch, "ensure_task", schedule)
     monkeypatch.setattr(launch, "local_addresses", lambda: [])
     opened = []
     monkeypatch.setattr(launch.webbrowser, "open", opened.append)
@@ -73,6 +75,7 @@ def test_cabinet_survives_no_network(monkeypatch, tmp_path):
     monkeypatch.setattr(launch, "wait_for_exit", verify)
     with pytest.raises(KeyboardInterrupt):
         launch.main()
+    schedule.assert_called_once_with("install_schedule.ps1", "-Ensure")
     assert not list(tmp_path.iterdir())
 
 

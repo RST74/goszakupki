@@ -28,7 +28,7 @@ function Register-ScheduledTask {
     if ($Trigger.UserId -ne [Security.Principal.WindowsIdentity]::GetCurrent().Name -or
         $Principal.UserId -ne $Trigger.UserId -or $Settings.ExecutionTimeLimit -ne 'PT0S' -or
         $Settings.RestartCount -ne 10) { throw 'Incorrect task settings' }
-    $global:current = [pscustomobject]@{TaskName=$TaskName;Description=$Description;State='Ready'}
+    $global:current = [pscustomobject]@{TaskName=$TaskName;Description=$Description;State='Ready';Actions=@($Action)}
 }
 function Start-ScheduledTask { param($TaskName,$TaskPath) $global:starts++; $global:current.State='Running' }
 function Stop-ScheduledTask { param($TaskName,$TaskPath) $global:stops++; $global:current.State='Ready' }
@@ -52,12 +52,18 @@ foreach ($file in @('venv\Scripts\python.exe','mobile_api.py','start_mobile_serv
 }
 & $launcher Install -WhatIf
 if ($global:starts) { throw 'WhatIf started the task' }
-& $launcher Install
+if ((& $launcher Ensure) -ne 'installed') { throw 'First start failed' }
+if ((& $launcher Ensure) -ne 'existing' -or $global:starts -ne 1) { throw 'Repeated start' }
+$global:current.State='Disabled'
+if ((& $launcher Ensure) -ne 'disabled' -or $global:starts -ne 1) { throw 'Enabled disabled task' }
+$global:current.State='Ready'
+if ((& $launcher Ensure) -ne 'started' -or $global:starts -ne 2) { throw 'Did not resume' }
+if ((& $launcher Ensure -RestartServer) -ne 'started' -or $global:stops -ne 1) { throw 'Restart failed' }
 & $launcher Status
 & $launcher Install
 & $launcher Remove
 & $launcher Remove
-if ($global:starts -ne 2 -or $global:stops -ne 2 -or $global:current) { throw 'Task lifecycle failed' }
+if ($global:starts -ne 4 -or $global:stops -ne 3 -or $global:current) { throw 'Task lifecycle failed' }
 """, encoding="utf-8-sig")
     env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
     result = subprocess.run(["powershell.exe", "-NoProfile", "-File", str(test)],
