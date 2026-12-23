@@ -32,12 +32,42 @@ def observations(path, demo):
         """).fetchall()
 
 
-def journal_rows(path):
+def diagnostic(error):
+    if error is None:
+        return None
+    detail = re.sub(r"https?://\S+|/tenders/posted\?\S+", "[адрес]", error, flags=re.I)
+    detail = re.sub(r"(?i)(token|password|authorization|cookie)\s*[:=].*", r"\1=[скрыто]", detail)
+    detail = re.sub(r"(?i)([a-z]:\\users\\)[^\\]+", r"\1…", detail)
+    if len(detail) > 800:
+        detail = detail[:400] + " … " + detail[-380:]
+    rules = [
+        ("captcha", "Площадка запросила CAPTCHA", "Обход остановлен. Откройте площадку в браузере и проверьте доступ."),
+        (r"\b403\b", "Доступ запрещён", "Площадка отказала в доступе. Проверьте доступ с этого ПК перед повтором."),
+        (r"\b429\b", "Лимит запросов", "Дождитесь указанного срока. Время с +00:00 указано по UTC."),
+        ("ssl|certificate|tls", "Ошибка TLS", "Проверьте время Windows и сертификат goszakupki.by в браузере."),
+        ("getaddrinfo|nameresolution|name resolution|11001", "Ошибка DNS", "Проверьте, открывается ли goszakupki.by в этой сети."),
+        ("timed out|timeout|10060", "Истекло время ожидания", "Проверьте доступ к goszakupki.by с этого ПК, настройки VPN и прокси."),
+        ("connection|proxy|10061|10054", "Сбой соединения", "Проверьте подключение к сети и настройки прокси."),
+        (r"\b[45]\d\d\b", "Ошибка HTTP", "Откройте площадку в браузере и проверьте её доступность."),
+        ("точн.*номер|номер.*найден", "Нет точного совпадения", "Сверьте номер auc с первой колонкой на площадке. Номер ГИАС вводится отдельно на сайте."),
+        ("таблиц|статус|строк|разметк", "Ошибка разбора страницы", "Сравните строку на площадке с карточкой. Если данные есть, проверьте формат таблицы."),
+        ("database|sqlite", "Ошибка базы данных", "Проверьте доступ к файлу истории и свободное место на диске."),
+    ]
+    for pattern, title, hint in rules:
+        if re.search(pattern, detail, re.I):
+            break
+    else:
+        title, hint = "Ошибка проверки", "Сверьте данные на площадке. Если сбой повторится, сохраните текст ошибки."
+    return dict(title=title, hint=hint, detail=detail or "Причина не записана")
+
+
+def journal_rows(path, *, detailed=False):
     if not path.exists():
         return [], []
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='runs'").fetchone():
             return [], []
+        db.execute("BEGIN")
         stops = {}
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='run_stops'").fetchone():
             stops = dict(db.execute("""SELECT run_id,reason FROM run_stops WHERE run_id IN
@@ -49,6 +79,18 @@ def journal_rows(path):
         checks = db.execute("""SELECT number,datetime(max(checked),'+3 hours'),
             datetime(max(CASE WHEN error IS NULL THEN checked END),'+3 hours')
             FROM checks GROUP BY number ORDER BY number""").fetchall()
+        if detailed:
+            failures = {}
+            for run_id, number, stamp, error in db.execute("""
+                    SELECT run_id,number,datetime(checked,'+3 hours'),error FROM checks
+                    WHERE error IS NOT NULL AND run_id IN (SELECT id FROM runs ORDER BY id DESC LIMIT 10)
+                    ORDER BY run_id DESC, checked, number"""):
+                failures.setdefault(run_id, []).append((number, stamp, diagnostic(error)))
+            runs = [(*run, failures.get(raw[0], [])) for run, raw in zip(runs, raw_runs)]
+            latest = dict(db.execute("""SELECT c.number,c.error FROM checks c
+                JOIN (SELECT number,max(run_id) AS last_id FROM checks GROUP BY number) x
+                ON c.number=x.number AND c.run_id=x.last_id WHERE c.error IS NOT NULL"""))
+            checks = [(*row, diagnostic(latest.get(row[0]))) for row in checks]
         return runs, checks
 
 
@@ -90,7 +132,7 @@ def render(rows, query, demo, runs=(), checks=(), details=None, watch=(), demo_o
         items.setdefault(number, []).append([status, time])
     for number in watch:
         items.setdefault(number, [])
-    audit = {n: (attempt, success) for n, attempt, success in checks}
+    audit = {n: values for n, *values in checks}
     cards = []
     for n, history in items.items():
         fields = (details or {}).get(n, {})
@@ -133,7 +175,7 @@ class CabinetHandler(BaseHTTPRequestHandler):
         self.demo = demo
         super().__init__(*args, **kwargs)
 
-    def reply(self, body, code=200, mime="text/plain"):
+    def reply(self, body, code=200, mime="text/plain", *, journal=False):
         body = body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", mime + "; charset=utf-8")
@@ -141,6 +183,8 @@ class CabinetHandler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Length", str(len(body)))
+        if journal:
+            self.send_header("X-Open-Journal", "1")
         self.end_headers()
         self.wfile.write(body)
 
@@ -153,18 +197,25 @@ class CabinetHandler(BaseHTTPRequestHandler):
         if not LOCK.acquire(False):
             return self.reply("Уже идёт проверка. Дождитесь её окончания.", 409)
         try:
+            lengths = self.headers.get_all("Content-Length", [])
+            if (self.headers.get("Transfer-Encoding") or len(lengths) != 1
+                    or not re.fullmatch(r"[0-9]{1,2}", lengths[0]) or int(lengths[0]) > 64):
+                return self.reply("Недопустимый размер запроса.", 400)
+            size = int(lengths[0])
+            body = self.rfile.read(size).decode()
             if self.path == "/add":
-                size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 64:
-                    return self.send_error(400)
-                add_number(self.watch, self.rfile.read(size).decode())
+                add_number(self.watch, body)
                 return self.reply("Номер добавлен. Нажмите «Проверить», чтобы получить данные.")
             numbers = watch_numbers(self.watch)
             if not numbers:
                 return self.reply("Сначала добавьте номер закупки.", 400)
+            if size:
+                if not re.fullmatch(r"auc[0-9]{10}", body) or body not in numbers:
+                    return self.reply("Номер отсутствует в списке проверок или указан неверно.", 400)
+                numbers = [body]
             from main import check_numbers
             if check_numbers(numbers, self.db_path):
-                return self.reply("Есть ошибки. Откройте журнал проверок.")
+                return self.reply("Не все данные получены. Подробности в журнале ниже.", journal=True)
             self.reply("Проверка завершена.")
         except ValueError as exc:
             self.reply(str(exc), 400)
@@ -186,7 +237,7 @@ class CabinetHandler(BaseHTTPRequestHandler):
                 watch = list(details)
             else:
                 details = read_details(self.db_path)
-                runs, checks = journal_rows(self.db_path)
+                runs, checks = journal_rows(self.db_path, detailed=True)
                 watch = [] if self.readonly else watch_numbers(self.watch)
             self.reply(render(rows, params.get("q", [""])[0].strip(), demo, runs, checks,
                               details, watch, self.demo, self.readonly), mime="text/html")

@@ -41,6 +41,10 @@ li{margin:10px 0}li small{display:block}#notice{background:#e5eafe;color:#293d95
 @media(max-width:1050px){.cell .icon{display:none}.stat{padding:16px}.stat .icon{top:auto;bottom:13px;width:32px;height:32px}td,th{padding:13px 8px}header section{gap:3%}nav{gap:12px}.tools select{max-width:215px}}
 @media(max-width:850px){header section{flex-wrap:wrap;height:auto;padding-top:13px}nav{order:3;width:100%;height:48px;gap:16px}nav button{font-size:13px}nav svg{display:none}#stats{grid-template-columns:1fr 1fr;gap:10px}.heading{margin:20px 0}h1{font-size:26px}.stat{font-size:13px;padding:13px}.stat b{font-size:24px}.stat .icon{right:10px;bottom:9px}.tools{padding:13px;gap:8px}.search{flex-basis:100%}.tools select{flex:1;min-width:0}.tools button{padding:8px}.tools .bare{font-size:12px}
 table,tbody{display:block}tr{display:grid;grid-template-columns:1fr auto;padding:15px;gap:9px;border-top:1px solid var(--line);align-items:center}thead tr{display:flex;flex-wrap:wrap;gap:10px;background:#f8f9fd}th,td,th:first-child,td:first-child,td:last-child{border:0;padding:0;width:auto}td:first-child,td:nth-child(3){grid-column:1/-1}td:last-child{grid-column:2;grid-row:2;justify-self:end}td:nth-child(4):before{content:"До ";color:var(--muted)}th:first-child,th:last-child{display:none}.foot{padding:12px}.brand{font-size:18px}.heading button{font-size:13px}.price{white-space:normal}}
+.issue{background:#fff5f3;color:#862c25;border-left:3px solid #d65347;border-radius:8px;margin:12px 0;padding:14px;overflow-wrap:anywhere}
+.issue code{display:block;color:#573836;margin:10px 0;white-space:pre-wrap}
+.issue p{color:inherit;margin:6px 0}
+.stale{color:#ab3026}
 </style></head>
 <body data-state="@DATA@">
 <header><section><div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#4553d9"/><path fill="#fff" d="M7 12l11-6 11 6-11 6z"/><path fill="none" stroke="#fff" stroke-width="2.7" stroke-linejoin="round" d="M7 18l11 6 11-6M7 24l11 6 11-6"/></svg>Закупки</div><nav></nav><div class="flex" id="mode"></div></section></header>
@@ -69,10 +73,10 @@ pulse:'M2 12h5l3-9 4 18 3-9h5',folder:'M3 5h7l2 3h9v12H3z'
 }
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const state=c=>c.history[0]?.[0]||'Ожидает проверки'
-const tone=s=>s.startsWith('Подача предложений')?'green':s.startsWith('Подача документов')?'purple':s==='Завершен'?'blue':s==='Отменен'?'red':s==='Различен по лотам'?'orange':'gray'
+const state=c=>c.history[0]?.[0]||(c.checked?.[2]?'Ошибка проверки':'Ожидает проверки')
+const tone=s=>s.startsWith('Подача предложений')?'green':s.startsWith('Подача документов')?'purple':s==='Завершен'?'blue':(s==='Ошибка проверки'||s==='Отменен')?'red':s==='Различен по лотам'?'orange':'gray'
 const pill=s=>'<span class="pill '+tone(s)+'">'+esc(s)+'</span>'
-const stamp=s=>s?s.slice(0,10).split('-').reverse().join('.')+' в '+s.slice(11,16):'нет данных'
+const stamp=s=>s?s.slice(0,10).split('-').reverse().join('.')+' в '+s.slice(11,19):'нет данных'
 const nav=['Мои закупки','Изменения','Журнал проверок']
 $('nav').innerHTML=nav.map((v,i)=>'<button onclick="view('+i+')">'+icon(['grid','clock','log'][i])+v+'</button>').join('')
 $('#mode').innerHTML=demo?'<span class="pill orange">Демо</span>'+(D.demoOnly?'':'<a href="/">В кабинет</a>'):icon('pc')+'На этом ПК'
@@ -115,10 +119,12 @@ function draw(){
  const start=page*20
  $('#result').innerHTML='<table><thead><tr>'+cols.map(([k,label])=>'<th class="'+(k==='price'?'price':'')+'">'+(k?'<button data-order="'+k+'">'+label+(sort===k?(dir===1?' ↑':' ↓'):icon('sort'))+'</button>':label)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(start,start+20).map(c=>{
  const i=cards.indexOf(c)
- return '<tr data-card="'+i+'"><td><div class="cell"><span class="icon '+tone(state(c))+'">'+icon('doc')+'</span><div><strong class="clip">'+esc(c.subject||c.number)+'</strong><small class="clip">'+esc(c.customer||(!c.history.length?'Нет данных с площадки':'Предмет не указан'))+'</small></div></div></td><td>'+esc(c.number)+'<small>'+esc(c.external)+'</small></td><td>'+pill(state(c))+'</td><td>'+esc(c.deadline||'—')+'</td><td class="price">'+esc(c.price||'—')+'</td><td><button class="bare rowbtn" aria-label="Открыть '+esc(c.number)+'">'+icon('right')+'</button></td></tr>'
+ return '<tr data-card="'+i+'"><td><div class="cell"><span class="icon '+tone(state(c))+'">'+icon('doc')+'</span><div><strong class="clip">'+esc(c.subject||c.number)+'</strong><small class="clip">'+esc(c.customer||c.checked?.[2]?.title||(!c.history.length?'Нет данных с площадки':'Организация не указана'))+'</small></div></div></td><td>'+esc(c.number)+'<small>'+esc(c.external)+'</small></td><td>'+pill(state(c))+(c.history.length&&c.checked?.[2]?'<small class="stale">Не обновлено</small>':'')+'</td><td>'+esc(c.deadline||'—')+'</td><td class="price">'+esc(c.price||'—')+'</td><td><button class="bare rowbtn" aria-label="Открыть '+esc(c.number)+'">'+icon('right')+'</button></td></tr>'
  }).join('')+'</tbody></table><div class="flex foot">Показано '+(start+1)+'–'+Math.min(start+20,rows.length)+' из '+rows.length+'<div class="flex"><button class="bare" aria-label="Назад" onclick="page--; draw()" '+(!page?'disabled':'')+'>'+icon('left')+'</button>'+(page+1)+' / '+Math.ceil(rows.length/20)+'<button class="bare" aria-label="Вперёд" onclick="page++; draw()" '+(start+20>=rows.length?'disabled':'')+'>'+icon('right')+'</button></div></div>'
 }
 document.addEventListener('click',e=>{
+ const retry=e.target.closest('[data-retry]')
+ if(retry){$('dialog').close();checkAll(retry.dataset.retry);return}
  const row=e.target.closest('[data-card]'),head=e.target.closest('[data-order]')
  if(row)detail(cards[+row.dataset.card])
  if(head)order(head.dataset.order)
@@ -126,31 +132,54 @@ document.addEventListener('click',e=>{
 function modal(html){$('#body').innerHTML=html;$('dialog').showModal()}
 function detail(c){
  const fields=[['Организация',c.customer],['Вид процедуры',c.procedure],['ГИАС / Тендеры',c.external],['Приём до',c.deadline],['Стоимость',c.price],['В списке проверок',D.readonly?'—':c.watched?'Да':'Нет'],['Последняя попытка',stamp(c.checked?.[0])],['Успешная проверка',stamp(c.checked?.[1])]]
- modal(pill(state(c))+'<h2>'+esc(c.subject||c.number)+'</h2><p>'+esc(c.number)+'</p><dl>'+fields.map(([name,v])=>'<dt>'+name+'</dt><dd>'+esc(v||'—')+'</dd>').join('')+'</dl><h3>История статусов</h3><ol>'+c.history.map(([s,t])=>'<li>'+esc(s)+'<small>'+stamp(t)+'</small></li>').join('')+'</ol>'+(c.history.length?'':'<p>Пока нет успешных проверок.</p>')+(demo?'':'<a class="btn" target="_blank" rel="noreferrer" href="https://goszakupki.by/tenders/posted?TendersSearch%5Bnum%5D='+encodeURIComponent(c.number)+'">Найти на площадке ↗</a>'))
+ modal(pill(state(c))+'<h2>'+esc(c.subject||c.number)+'</h2><p>'+esc(c.number)+'</p>'+issue(c.number,c.checked?.[0],c.checked?.[2],!!c.history.length)+'<dl>'+fields.map(([name,v])=>'<dt>'+name+'</dt><dd>'+esc(v||'—')+'</dd>').join('')+'</dl><h3>История статусов</h3><ol>'+c.history.map(([s,t])=>'<li>'+esc(s)+'<small>'+stamp(t)+'</small></li>').join('')+'</ol>'+(c.history.length?'':'<p>Пока нет успешных проверок.</p>')+(demo?'':'<a class="btn" target="_blank" rel="noreferrer" href="https://goszakupki.by/tenders/posted?TendersSearch%5Bnum%5D='+encodeURIComponent(c.number)+'">Найти на площадке ↗</a>'))
+}
+const watched=new Set(cards.filter(c=>c.watched).map(c=>c.number))
+function issue(number,time,error,stale=false){
+ if(!error)return ''
+ const retry=!demo&&!D.readonly&&watched.has(number)&&/^auc[0-9]{10}$/.test(number)
+ return '<div class="issue"><strong>'+esc(number)+' · '+esc(stamp(time))+' · '+esc(error.title)+'</strong>'+
+ (stale?'<p>Показаны данные последней успешной проверки.</p>':'')+
+ '<code>'+esc(error.detail)+'</code><p>'+esc(error.hint)+'</p>'+
+ (retry?'<button data-retry="'+esc(number)+'">Повторить проверку</button>':'')+'</div>'
+}
+function journal(panel){
+ const history=runs.map(([start,end,total,n,errors,reason,failed=[]])=>{
+  const [label,color]=reason?['Остановлен','orange']:!end?['Нет отметки завершения','gray']:
+   errors&&errors===n?['Все проверки с ошибкой','red']:errors||n<total?['Частично выполнен','orange']:['Успешно','green']
+  return '<article><strong>'+esc(stamp(start))+'</strong> <span class="pill '+color+'">'+label+'</span>'+
+   '<p>Попыток '+n+' из '+total+' · Успешно '+(n-errors)+' · Ошибок '+errors+'</p>'+
+   (reason&&!failed.some(row=>row[2].detail===reason)?'<p>'+esc(reason)+'</p>':'')+
+   failed.map(([number,time,error])=>issue(number,time,error)).join('')+'</article>'
+ })
+ return panel(history,'Проверок пока нет.')+'<h2>Последняя проверка по каждому номеру</h2>'+
+  panel(checks.map(([n,t,s,error])=>'<article>'+esc(n)+'<p>Попытка '+esc(stamp(t))+' · Успешная проверка '+esc(stamp(s))+'</p>'+issue(n,t,error,!!s)+'</article>'),'Нет записей по номерам.')
 }
 function view(i){
  $('h1').textContent=nav[i]
  $('nav').querySelectorAll('button').forEach((btn,j)=>btn.classList.toggle('on',i===j))
- $('#subtitle').textContent=demo?'Демонстрационные данные · Пример работы кабинета':i===1?'Смена статусов без первых наблюдений':i===2?'Последние 10 обходов и проверки по номерам':runs.length?'Последний обход начат '+stamp(runs[0][0]):'Локальная история и статусы с goszakupki.by'
+ $('#subtitle').textContent=demo?'Демонстрационные данные · Пример работы кабинета':i===1?'Смена статусов без первых наблюдений':i===2?'Последние 10 обходов · Минское время':runs.length?'Последний обход начат '+stamp(runs[0][0]):'Локальная история и статусы с goszakupki.by'
  $('#list').hidden=$('#stats').hidden=i!==0
  const panel=(a,empty)=>'<div class="panel">'+(a.join('')||'<article>'+empty+'</article>')+'</div>'
- $('#audit').innerHTML=i===0?'':i===1?panel(changes.map(({i,s,t,old})=>'<article><button class="bare" onclick="detail(cards['+i+'])">'+esc(cards[i].number)+' · '+stamp(t)+'</button>'+pill(old)+' → '+pill(s)+'</article>'),'Изменений статусов пока нет.'):panel(runs.map(([start,end,total,n,errors,reason])=>'<article><strong>'+stamp(start)+' · '+(reason?'Остановлен':end?'Завершён':'Нет отметки завершения')+'</strong><p>Проверено '+n+' из '+total+' · Ошибок '+errors+' '+esc(reason)+'</p></article>'),'Проверок пока нет.')+panel(checks.map(([n,t,s])=>'<article>'+esc(n)+'<p>Попытка '+stamp(t)+' · Успешная проверка '+stamp(s)+'</p></article>'),'Нет записей по номерам.')
+ $('#audit').innerHTML=i===0?'':i===1?panel(changes.map(({i,s,t,old})=>'<article><button class="bare" onclick="detail(cards['+i+'])">'+esc(cards[i].number)+' · '+stamp(t)+'</button>'+pill(old)+' → '+pill(s)+'</article>'),'Изменений статусов пока нет.'):journal(panel)
 }
 function notice(msg){$('#notice').hidden=!msg;$('#notice').textContent=msg}
 async function send(path,body){
  const r=await fetch(path,{method:'POST',headers:{'X-Cabinet':'1'},body})
  const msg=await r.text()
  if(!r.ok)throw Error(msg)
- sessionStorage.setItem('statusMessage',msg);location.replace('/')
+ sessionStorage.setItem('statusMessage',msg);sessionStorage.setItem('openJournal',r.headers.get('X-Open-Journal')||'');location.replace('/')
 }
-async function checkAll(){
- $('#check').disabled=true;notice('Проверяем список на площадке. Дождитесь окончания обхода…')
- try{await send('/check','')}catch(e){notice(e.message);$('#check').disabled=false}
+async function checkAll(number=''){
+ if($('#check').disabled)return
+ const busy=value=>document.querySelectorAll('#check,[data-retry]').forEach(btn=>btn.disabled=value)
+ busy(true);notice('Проверяем '+(number||'список')+' на площадке…')
+ try{await send('/check',number)}catch(e){notice(e.message);busy(false)}
 }
 function add(){
  modal('<h2>Добавить закупку</h2><p>Скопируйте полный номер из первой колонки на goszakupki.by.</p><form><label>Номер закупки<input name="num" autofocus required maxlength="13" placeholder="auc0003924869"></label><p role="alert"></p><button class="primary">Добавить в список</button></form>')
  $('form').onsubmit=async e=>{e.preventDefault();try{await send('/add',$('form input').value)}catch(err){$('form p').textContent=err.message}}
 }
-view(0);draw()
+view(sessionStorage.getItem('openJournal')?2:0);sessionStorage.removeItem('openJournal');draw()
 notice(sessionStorage.getItem('statusMessage'));sessionStorage.removeItem('statusMessage')
 </script></body></html>

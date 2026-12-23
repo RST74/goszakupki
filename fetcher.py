@@ -43,11 +43,7 @@ def captcha_page(response):
 
 
 def fetch_results(number, session):
-    fields = ("num iceGiasNum text unp customer_text unpParticipant participant_text "
-              "price_from price_to created_from created_to request_end_from request_end_to "
-              "auction_date_from auction_date_to industry type status region appeal funds").split()
-    params = {f"TendersSearch[{key}]": "" for key in fields}
-    params["TendersSearch[num]"] = number
+    params = {"TendersSearch[num]": number}
     with session.get(SEARCH_URL, params=params,
                      timeout=REQUEST_TIMEOUT, headers={"User-Agent": USER_AGENT}) as response:
         if response.status_code == 429:
