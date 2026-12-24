@@ -8,8 +8,7 @@ from http.client import HTTPException
 from pathlib import Path
 
 from config import REQUEST_DELAY_MAX, REQUEST_DELAY_MIN
-from requests import Session
-from fetcher import fetch_results, SiteRestriction
+from fetcher import collector_session, fetch_results, SiteRestriction
 from status_history import record
 from tender_parser import extract_tender
 from journal import begin_run, finish_run, save_check
@@ -29,7 +28,7 @@ def load_numbers(path):
 def check_numbers(numbers, db_path):
     with closing(sqlite3.connect(db_path)) as db:
         run_id = begin_run(db, len(numbers))
-        with Session() as session:
+        with collector_session() as session:
             result = check_run(numbers, db, run_id, session)
         finish_run(db, run_id)
         return result

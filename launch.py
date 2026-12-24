@@ -63,6 +63,14 @@ def ensure_task(script, *args):
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-File", str(ROOT / script), *args],
             env=windows_env(), capture_output=True, timeout=45, check=True)
     except (OSError, subprocess.SubprocessError) as exc:
+        if script == "install_schedule.ps1" and isinstance(exc, subprocess.CalledProcessError):
+            output = exc.stderr or exc.stdout or b""
+            try:
+                reason = output.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                reason = output.decode("oem" if os.name == "nt" else "cp866", errors="replace")
+            if reason.strip():
+                print("Ошибка Планировщика Windows:", reason.strip()[:1600], flush=True)
         print(f"Не удалось подтвердить задачу {script}: {exc}. "
               "Проверьте права, политику PowerShell и Планировщик заданий. См. README.", flush=True)
         return "failed"

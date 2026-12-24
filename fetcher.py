@@ -2,12 +2,37 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from math import ceil
 import re
+import ssl
 import time
 
+import truststore
 from bs4 import BeautifulSoup
+from requests import Session
+from requests.adapters import HTTPAdapter
 from config import REQUEST_TIMEOUT, USER_AGENT
 
 SEARCH_URL = "https://goszakupki.by/tenders/posted"
+
+
+class SystemTrustAdapter(HTTPAdapter):
+    """Keep native TLS verification local to this collector session."""
+
+    def __init__(self):
+        self.context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        super().__init__()
+
+    def build_connection_pool_key_attributes(self, request, verify, cert=None):
+        host, options = super().build_connection_pool_key_attributes(request, verify, cert)
+        # Preserve an explicitly configured CA bundle (including REQUESTS_CA_BUNDLE).
+        if verify is True:
+            options["ssl_context"] = self.context
+        return host, options
+
+
+def collector_session():
+    session = Session()
+    session.mount("https://", SystemTrustAdapter())
+    return session
 
 
 class SiteRestriction(Exception):
